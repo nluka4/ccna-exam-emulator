@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 export function formatDate(iso: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -10,4 +11,18 @@ export function formatDate(iso: string | null): string {
 export function formatPercentage(value: number | null): string {
   if (value === null || value === undefined) return '—';
   return `${value}%`;
+=======
+export function formatDate(value: string | null) {
+  if (!value) return '—';
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
+}
+
+export function formatShortDate(value: string | null) {
+  if (!value) return '—';
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(value));
+}
+
+export function formatPercentage(value: number | null) {
+  return value === null ? '—' : `${Number(value.toFixed(2))}%`;
+>>>>>>> origin/main
 }
