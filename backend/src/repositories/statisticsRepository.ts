@@ -1,0 +1,19 @@
+import { prisma } from '../config/prisma';
+
+export const statisticsRepository = {
+  getCompletedAttempts: () =>
+    prisma.examAttempt.findMany({
+      where: { status: 'COMPLETED' },
+      orderBy: { completedAt: 'asc' },
+      select: {
+        id: true,
+        completedAt: true,
+        totalQuestions: true,
+        correctAnswers: true,
+        missedAnswers: true,
+        percentage: true,
+        score: true,
+        passed: true,
+      },
+    }),
+};

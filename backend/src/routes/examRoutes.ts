@@ -1,0 +1,12 @@
+import { Router } from 'express';
+import { examController } from '../controllers/examController';
+
+const router = Router();
+
+router.post('/', examController.start);
+router.get('/', examController.list);
+router.get('/:id', examController.getById);
+router.put('/:examId/answers/:attemptQuestionId', examController.submitAnswer);
+router.post('/:id/finish', examController.finish);
+
+export default router;
