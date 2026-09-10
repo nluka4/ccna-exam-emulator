@@ -1,0 +1,119 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+}
+
+enum ExamStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ImportBatchStatus {
+  COMPLETED
+  PARTIAL
+}
+
+model Topic {
+  id          String     @id @default(uuid()) @db.Uuid
+  dayNumber   Int        @unique
+  name        String
+  slug        String     @unique
+  description String?
+  category    String?
+  order       Int
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  questions   Question[]
+
+  @@index([order])
+}
+
+model Question {
+  id          String           @id @default(uuid()) @db.Uuid
+  topicId     String           @db.Uuid
+  externalId  String?          @unique
+  questionText String
+  questionType QuestionType
+  explanation String
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  topic       Topic            @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  options     QuestionOption[]
+  attemptQuestions ExamAttemptQuestion[]
+
+  @@index([topicId])
+  @@index([questionType])
+}
+
+model QuestionOption {
+  id         String   @id @default(uuid()) @db.Uuid
+  questionId String   @db.Uuid
+  label      String
+  text       String
+  isCorrect  Boolean  @default(false)
+  order      Int
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionId, label])
+  @@index([questionId, order])
+}
+
+model ExamAttempt {
+  id                 String                @id @default(uuid()) @db.Uuid
+  startedAt          DateTime              @default(now())
+  completedAt        DateTime?
+  status             ExamStatus            @default(IN_PROGRESS)
+  totalQuestions     Int
+  correctAnswers     Int?
+  missedAnswers      Int?
+  percentage         Float?
+  score              Int?
+  passed             Boolean?
+  randomizeQuestions Boolean               @default(true)
+  randomizeAnswers   Boolean               @default(true)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  questions          ExamAttemptQuestion[]
+
+  @@index([status, completedAt])
+}
+
+model ExamAttemptQuestion {
+  id                     String      @id @default(uuid()) @db.Uuid
+  attemptId              String      @db.Uuid
+  questionId             String?     @db.Uuid
+  position               Int
+  selectedOptionLabels   Json?
+  isCorrect              Boolean?
+  answeredAt             DateTime?
+  questionSnapshot       Json
+  optionsSnapshot        Json
+  correctAnswersSnapshot Json
+  explanationSnapshot    String
+  attempt                ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question               Question?   @relation(fields: [questionId], references: [id], onDelete: SetNull)
+
+  @@unique([attemptId, position])
+  @@index([attemptId])
+  @@index([questionId])
+}
+
+model ImportBatch {
+  id            String            @id @default(uuid()) @db.Uuid
+  fileName      String
+  totalRows     Int
+  validRows     Int
+  invalidRows   Int
+  importedCount Int
+  status        ImportBatchStatus
+  createdAt     DateTime          @default(now())
+}

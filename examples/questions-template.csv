@@ -1,0 +1,3 @@
+external_id,day_number,topic,question_type,question,option_a,option_b,option_c,option_d,option_e,option_f,correct_answers,explanation
+Q001,1,Network Devices,SINGLE_CHOICE,"Which device primarily forwards Ethernet frames using a MAC address table?","Router","Layer 2 switch","Firewall","Access Point","","","B","A Layer 2 switch learns source MAC addresses and uses its MAC address table to forward Ethernet frames."
+Q002,20,Spanning Tree Protocol (Part 1),MULTIPLE_CHOICE,"Which two fields are compared as part of the STP Bridge ID?","Bridge priority","MAC address","IPv4 address","Port number","","","A;B","STP uses the Bridge ID, which includes bridge priority and a MAC-address component."
