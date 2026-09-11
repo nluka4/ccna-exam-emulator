@@ -1,27 +1,3 @@
-<<<<<<< HEAD
-import { prisma } from '../config/prisma';
-import { Prisma } from '@prisma/client';
-
-export const examRepository = {
-  createAttempt: (
-    data: {
-      totalQuestions: number;
-      randomizeQuestions: boolean;
-      randomizeAnswers: boolean;
-      questions: {
-        questionId: string;
-        position: number;
-        questionSnapshot: Prisma.InputJsonValue;
-        optionsSnapshot: Prisma.InputJsonValue;
-        correctAnswersSnapshot: Prisma.InputJsonValue;
-        explanationSnapshot: string;
-      }[];
-    },
-    tx?: Prisma.TransactionClient
-  ) => {
-    const client = tx ?? prisma;
-    return client.examAttempt.create({
-=======
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 
@@ -42,15 +18,10 @@ export const examRepository = {
     questions: AttemptQuestionCreateData[];
   }) {
     return prisma.examAttempt.create({
->>>>>>> origin/main
       data: {
         totalQuestions: data.totalQuestions,
         randomizeQuestions: data.randomizeQuestions,
         randomizeAnswers: data.randomizeAnswers,
-<<<<<<< HEAD
-        status: 'IN_PROGRESS',
-        questions: { create: data.questions },
-=======
         questions: {
           create: data.questions.map((question) => ({
             questionId: question.questionId,
@@ -61,39 +32,11 @@ export const examRepository = {
             explanationSnapshot: question.explanationSnapshot,
           })),
         },
->>>>>>> origin/main
       },
       include: { questions: { orderBy: { position: 'asc' } } },
     });
   },
 
-<<<<<<< HEAD
-  findById: (id: string) =>
-    prisma.examAttempt.findUnique({
-      where: { id },
-      include: { questions: { orderBy: { position: 'asc' } } },
-    }),
-
-  findAll: () =>
-    prisma.examAttempt.findMany({
-      where: { status: 'COMPLETED' },
-      orderBy: { completedAt: 'desc' },
-    }),
-
-  updateAnswer: (
-    attemptQuestionId: string,
-    selectedOptionLabels: string[]
-  ) =>
-    prisma.examAttemptQuestion.update({
-      where: { id: attemptQuestionId },
-      data: { selectedOptionLabels, answeredAt: new Date() },
-    }),
-
-  findAttemptQuestion: (attemptQuestionId: string) =>
-    prisma.examAttemptQuestion.findUnique({ where: { id: attemptQuestionId } }),
-
-  completeAttempt: (
-=======
   findById(id: string) {
     return prisma.examAttempt.findUnique({
       where: { id },
@@ -137,7 +80,6 @@ export const examRepository = {
   },
 
   completeAttempt(
->>>>>>> origin/main
     attemptId: string,
     result: {
       correctAnswers: number;
@@ -145,14 +87,6 @@ export const examRepository = {
       percentage: number;
       score: number;
       passed: boolean;
-<<<<<<< HEAD
-      questionUpdates: { id: string; isCorrect: boolean }[];
-    },
-    tx: Prisma.TransactionClient
-  ) =>
-    Promise.all([
-      tx.examAttempt.update({
-=======
       questionUpdates: Array<{ id: string; isCorrect: boolean }>;
     },
   ) {
@@ -176,7 +110,6 @@ export const examRepository = {
       );
 
       return tx.examAttempt.update({
->>>>>>> origin/main
         where: { id: attemptId },
         data: {
           status: 'COMPLETED',
@@ -187,22 +120,8 @@ export const examRepository = {
           score: result.score,
           passed: result.passed,
         },
-<<<<<<< HEAD
-      }),
-      ...result.questionUpdates.map((u) =>
-        tx.examAttemptQuestion.update({
-          where: { id: u.id },
-          data: { isCorrect: u.isCorrect },
-        })
-      ),
-    ]),
-
-  countCompleted: () => prisma.examAttempt.count({ where: { status: 'COMPLETED' } }),
-};
-=======
         include: { questions: { orderBy: { position: 'asc' } } },
       });
     });
   },
 };
->>>>>>> origin/main

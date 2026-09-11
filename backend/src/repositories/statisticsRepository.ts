@@ -1,13 +1,8 @@
 import { prisma } from '../config/prisma';
 
 export const statisticsRepository = {
-<<<<<<< HEAD
-  getCompletedAttempts: () =>
-    prisma.examAttempt.findMany({
-=======
   listCompletedChronological() {
     return prisma.examAttempt.findMany({
->>>>>>> origin/main
       where: { status: 'COMPLETED' },
       orderBy: { completedAt: 'asc' },
       select: {
@@ -20,11 +15,6 @@ export const statisticsRepository = {
         score: true,
         passed: true,
       },
-<<<<<<< HEAD
-    }),
-};
-=======
     });
   },
 };
->>>>>>> origin/main
