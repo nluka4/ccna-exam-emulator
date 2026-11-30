@@ -162,6 +162,38 @@ Empty option columns are ignored. Quoted commas and newlines are supported. Vali
 
 Invalid rows are reported without crashing the server. Valid rows are imported transactionally.
 
+## Converted exam archive import (ZIP)
+
+The Import page also accepts a converted-exam archive such as `ccna_searchable_exams.zip`:
+
+```text
+Exam_A/exam_A.csv
+Exam_A/images/q01_question.png
+Exam_A/images/q05_answer.png
+...
+page_map.csv   (optional: exam,q_no,start_page,end_page,note)
+review.csv     (optional: exam,q_no,issue)
+```
+
+Each exam CSV has exactly these columns:
+
+```text
+exam,q_no,type,category,question,code_block,options,correct_answer,explanation,reference,question_image,answer_image
+```
+
+- Supported `type` values: `single_choice`, `multiple_choice`, `drag_and_drop`, `lab`, `other`.
+- Options: `A. text || B. text`; answers `C` or `A, D`; drag and drop `ITEMS: a | b || TARGETS: x | y` with answers `target -> item || target -> item` (repeated targets form category groups, items may be reused, unused items are allowed). `UNKNOWN` answers are kept but never scored.
+- Literal `\n` sequences become line breaks; command indentation is preserved.
+- Questions get stable, source-qualified IDs such as `exam-a-q01`, and images are stored per exam (`exam-a/q01_question.png`), so identical file names in different exams never collide. Empty `answer_image` values are fine.
+
+The upload is extracted safely (no path traversal, symlinks or oversized entries), validated, and shown as a **preview** (counts by exam and type, row warnings, rejected rows, mock-ineligibility reasons) before anything is written. Confirming imports each valid row; existing IDs are skipped, so retrying the same archive is safe and keeps edits made in the question bank. Rows that cannot be imported are listed with the reason.
+
+Categories that name a CCNA domain are mapped to it; others stay unassigned. `review.csv` and `page_map.csv` notes are attached to their questions and shown as OCR warnings in the question bank, where domains, text, options, answer keys and drag-and-drop mappings can be corrected (the same validation runs again), OCR reviews marked resolved, and spoiler-free exhibits approved.
+
+### Application data directory
+
+Imported PNGs, approved exhibits and a copy of each imported CSV are stored outside Git in `APP_DATA_DIR` (default `%LOCALAPPDATA%\ccna-exam-simulator` on Windows, `~/.local/share/ccna-exam-simulator` elsewhere; `/data` on the `app_data` Docker volume). They survive restarts as long as that directory/volume is kept.
+
 ## Exam behavior
 
 1. Select one or more course topics.
@@ -172,6 +204,28 @@ Invalid rows are reported without crashing the server. Valid rows are imported t
 6. Correct answers, `isCorrect`, and explanations are withheld until completion.
 7. Each answer is saved to PostgreSQL, so browser refresh or closing/reopening the app preserves progress.
 8. On finish, unanswered questions count as incorrect and multiple-choice answers require an exact set match.
+
+Practice exams draw only scorable choice questions from the selected course days.
+
+## CCNA Mock Exam
+
+**Mock Exam** builds a timed exam from every eligible course and imported question that has a CCNA domain, weighted by the CCNA 200-301 v1.1 blueprint:
+
+| Domain | Weight |
+| --- | --- |
+| Network Fundamentals | 20% |
+| Network Access | 20% |
+| IP Connectivity | 25% |
+| IP Services | 10% |
+| Security Fundamentals | 15% |
+| Automation and Programmability | 10% |
+
+- 100 questions by default (`MOCK_EXAM_DEFAULT_QUESTIONS`); a smaller count can be chosen. Quotas use largest-remainder rounding with a stable tie-break (remainder, then weight, then blueprint order).
+- The setup page shows required vs eligible questions per domain. If the bank is short it lists the deficits and the largest feasible count, which you can choose explicitly. Quotas and eligibility are enforced on the server.
+- Questions are drawn randomly without replacement and shuffled; answer options are shuffled only when no option refers to another ("All of the above", "Both A and C").
+- Excluded from the mock: labs/other items, unknown answers, unparseable options or invalid keys, unvalidated drag-and-drop mappings, questions without a domain, pending OCR reviews that affect choices/text, and exhibit-dependent questions without an approved spoiler-free exhibit. Original screenshots are never shown during the mock.
+- A 120-minute server-side deadline (`MOCK_EXAM_MINUTES`). One question at a time: the answer can change until **Next**, then it is locked. Skipping and submitting ask for confirmation. Refresh resumes at the same question. At the deadline the attempt is finalized automatically (on access and by a background sweep); unanswered questions count as incorrect.
+- Results show the raw score, percentage, practice scaled score, per-domain results, and missed/unanswered questions with explanations, references and answer images. Answer images and keys are only served once the attempt is completed. Mock attempts are labelled in history; all scores are practice scores.
 
 ## Scoring
 
@@ -200,12 +254,18 @@ The default passing threshold is `PASSING_SCORE=825`. This is an application pra
 ### Questions
 
 - `GET /api/questions`
+- `GET /api/questions/summary`
 - `GET /api/questions/:id`
-- Filters: `search`, `topicId`, `questionType`, `dayMin`, `dayMax`
+- `PATCH /api/questions/:id` (domain, text, code, raw options/answer, explanation, `exhibitRequired`, `reviewResolved`)
+- `GET /api/questions/:id/images/:kind` (`question`, `answer`, `exhibit`; 403 while the question is in a running exam)
+- `POST /api/questions/:id/exhibit` (multipart `file`, or `{ "useQuestionImage": true }`), `DELETE /api/questions/:id/exhibit`
+- Filters: `search`, `topicId`, `questionType`, `dayMin`, `dayMax`, `domain` (or `UNASSIGNED`), `sourceExam`, `origin` (`IMPORTED`/`COURSE`), `hasReviewFlags`, `mockEligible`, `ineligibleReason`
 
 ### Import
 
-- `POST /api/import/questions` with multipart field `file`
+- `POST /api/import/questions` with multipart field `file` (CSV)
+- `POST /api/import/archive` with multipart field `file` (ZIP) → preview with a `token`
+- `GET /api/import/archive/:token`, `POST /api/import/archive/:token/commit`, `DELETE /api/import/archive/:token`
 
 ### Exams
 
@@ -213,8 +273,18 @@ The default passing threshold is `PASSING_SCORE=825`. This is an application pra
 - `GET /api/exams`
 - `GET /api/exams/active`
 - `GET /api/exams/:id`
-- `PUT /api/exams/:examId/answers/:attemptQuestionId`
+- `PUT /api/exams/:examId/answers/:attemptQuestionId` (`selectedOptionLabels` or `dragDropResponse`)
 - `POST /api/exams/:id/finish`
+- `GET /api/exams/:examId/questions/:attemptQuestionId/:kind` (`exhibit`, `question-image`, `answer-image`; the last two only after completion)
+
+### Mock exams
+
+- `GET /api/mock-exams/availability?questionCount=100`
+- `POST /api/mock-exams` `{ "questionCount": 100 }`
+- `GET /api/mock-exams/active`, `GET /api/mock-exams/:id`
+- `PUT /api/mock-exams/:id/questions/:position/answer`
+- `POST /api/mock-exams/:id/advance` `{ "fromPosition": 3, "answer": { ... } }`
+- `POST /api/mock-exams/:id/submit`
 
 ### Statistics
 
@@ -242,11 +312,14 @@ Errors use:
 
 ## Tests and validation
 
-Backend business-critical tests cover single-choice evaluation, multiple-choice exact matching, unanswered questions, percentage/scaled score, pass/fail, CSV parsing, invalid answer references, and duplicate IDs inside an import.
+Backend business-critical tests cover single-choice evaluation, multiple-choice exact matching, unanswered questions, percentage/scaled score, pass/fail, CSV parsing, invalid answer references, and duplicate IDs inside an import. They also cover converted-archive parsing, safe ZIP extraction, drag-and-drop parsing and scoring, blueprint quotas and selection, and option shuffling.
+
+Database suites (`tests/*.db.test.ts`) use synthetic fixtures and run against a **disposable** database given by `TEST_DATABASE_URL`. Its name must contain `test`, and it is reset with `prisma migrate reset` at the start of each run. Without it, those suites are skipped. They cover ZIP import and retry, repeated image names across exams, missing answer images, OCR warnings, unknown answers, legacy CSV import, bank corrections, answer access during active attempts, domain shortages, resume, forward-only locking and timer expiry.
 
 ```bash
 cd backend
-npm test
+npm test                     # unit tests (+ DB suites when TEST_DATABASE_URL is set)
+TEST_DATABASE_URL=postgresql://ccna_user:change_me_in_dev@localhost:5432/ccna_exam_simulator_test?schema=public npm test
 npm run build
 npm run prisma:validate
 ```
@@ -255,7 +328,17 @@ Frontend:
 
 ```bash
 cd frontend
+npm test
 npm run build
+```
+
+### Applying the migration
+
+`20261130000000_ccna_mock_exam` is additive: it adds the CCNA domain, source metadata, question types and mock-exam state, makes `Question.topicId` optional, and backfills a domain for existing questions from their course day. Docker applies it automatically (`prisma migrate deploy`). Without Docker:
+
+```bash
+cd backend
+npm run prisma:migrate
 ```
 
 ## Troubleshooting
