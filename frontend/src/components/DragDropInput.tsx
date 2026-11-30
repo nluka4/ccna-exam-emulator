@@ -32,8 +32,12 @@ export function DragDropInput({ definition, value, onChange, disabled = false }:
     if (!itemId || disabled) return;
     onChange(applyDrop(definition, value, itemId, targetId));
   }
+  // Cancelling both dragenter and dragover marks the zone as a valid drop target
+  // (some browsers/input methods fire dragenter and drop without an intermediate dragover).
+  const accept = (zone: string) => (event: DragEvent) => { if (!disabled) { event.preventDefault(); setHover(zone); } };
   const dropProps = (zone: string, targetId: string | null) => ({
-    onDragOver: (event: DragEvent) => { if (!disabled) { event.preventDefault(); setHover(zone); } },
+    onDragEnter: accept(zone),
+    onDragOver: accept(zone),
     onDragLeave: () => setHover((current) => (current === zone ? null : current)),
     onDrop: (event: DragEvent) => onDrop(event, targetId),
   });
@@ -53,12 +57,15 @@ export function DragDropInput({ definition, value, onChange, disabled = false }:
         <div className="space-y-2">{definition.targets.map((target) => {
           const current = itemsInTarget(value, target.id)[0] ?? '';
           return (
-            <div key={target.id} className="grid items-center gap-2 rounded-xl border border-ink-600 bg-ink-900/30 p-3 sm:grid-cols-[1fr_minmax(12rem,16rem)]">
+            <div key={target.id} className="grid items-center gap-2 rounded-xl border border-ink-600 bg-ink-900/30 p-3 lg:grid-cols-[1fr_minmax(14rem,20rem)_10rem]">
               <span className="text-sm text-slate-200">{target.text}</span>
-              <div {...dropProps(target.id, target.id)} className={`rounded-lg border p-1 ${hover === target.id ? 'border-brand-400 bg-brand-500/10' : 'border-ink-600 bg-amber-100/5'}`}>
-                {current ? <div className="flex items-center justify-between gap-2">{chip(current, `${target.id}-${current}`)}<button type="button" disabled={disabled} onClick={() => onChange(assignToTarget(value, target.id, null))} className="px-2 text-xs text-slate-400 hover:text-white" aria-label={`Clear ${target.text}`}>✕</button></div>
-                  : <select aria-label={`Item for ${target.text}`} value="" disabled={disabled} onChange={(event) => onChange(assignToTarget(value, target.id, event.target.value || null))} className={selectClass}><option value="">Drop or choose…</option>{definition.items.map((item) => <option key={item.id} value={item.id}>{item.text}</option>)}</select>}
+              {/* A plain box as drop zone: native <select> elements can swallow drop events. */}
+              <div {...dropProps(target.id, target.id)} className={`flex min-h-[2.75rem] items-center justify-between gap-2 rounded-lg border border-dashed p-1.5 ${hover === target.id ? 'border-brand-400 bg-brand-500/10' : 'border-ink-500 bg-amber-100/5'}`}>
+                {current
+                  ? <>{chip(current, `${target.id}-${current}`)}<button type="button" disabled={disabled} onClick={() => onChange(assignToTarget(value, target.id, null))} className="px-2 text-xs text-slate-400 hover:text-white" aria-label={`Clear ${target.text}`}>✕</button></>
+                  : <span className="px-2 text-xs text-slate-500">Drop an item here</span>}
               </div>
+              <select aria-label={`Item for ${target.text}`} value={current} disabled={disabled} onChange={(event) => onChange(assignToTarget(value, target.id, event.target.value || null))} className={selectClass}><option value="">Choose…</option>{definition.items.map((item) => <option key={item.id} value={item.id}>{item.text}</option>)}</select>
             </div>
           );
         })}</div>
