@@ -44,6 +44,18 @@ export interface DragDropPair {
 }
 
 /** Converts the literal two-character sequence "\n" into a real line break. */
+/**
+ * Repairs the two digit misreadings the PDF text layer makes over and over: the digit 0
+ * read as "@" ("Area @", "line vty @ 15", "Wait 4@", "Fa@/1") and as "e" in interface
+ * names ("Fae/4", "Gie/1"). An "@" between two letters (an e-mail address or a password
+ * such as "eX$1mM@x") is left alone. Only characters are swapped; words never change.
+ */
+export function repairOcrDigits(value: string): string {
+  return value
+    .replace(/@/g, (match, offset: number, whole: string) => (/[A-Za-z]/.test(whole[offset - 1] ?? '') && /[A-Za-z]/.test(whole[offset + 1] ?? '') ? match : '0'))
+    .replace(/\b(Fa|Gi|Te|Se|Eth|Serial|Ethernet|FastEthernet|GigabitEthernet)e(?=\/\d)/g, '$10');
+}
+
 export function decodeLiteralLineBreaks(value: string): string {
   return value.replace(/\r\n/g, '\n').replace(/\\r\\n|\\n/g, '\n');
 }

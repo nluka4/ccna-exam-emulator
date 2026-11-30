@@ -5,6 +5,7 @@ import {
   parseChoiceAnswer,
   parseChoiceOptions,
   parseDragDrop,
+  repairOcrDigits,
   scoreDragDrop,
   validateChoiceKey,
   validateDragDropResponse,
@@ -127,6 +128,20 @@ describe('drag-and-drop scoring', () => {
     expect(validateDragDropResponse(spec, [{ targetId: 't9', itemId: 'i1' }])).toContain('unknown target');
     const categories = { ...spec, mode: 'CATEGORY' as const };
     expect(validateDragDropResponse(categories, [{ targetId: 't1', itemId: 'i1' }, { targetId: 't2', itemId: 'i1' }])).toContain('only once');
+  });
+});
+
+describe('OCR digit repair', () => {
+  it('turns the 0 that was read as @ or e back into 0', () => {
+    expect(repairOcrDigits('Internet Address 10.1.1.14/30, Area @ Wait 4@, Neighbor Count is @')).toBe('Internet Address 10.1.1.14/30, Area 0 Wait 40, Neighbor Count is 0');
+    expect(repairOcrDigits('line con @\nline vty @ 15')).toBe('line con 0\nline vty 0 15');
+    expect(repairOcrDigits('Next @x@(@)/@x@(@)')).toBe('Next 0x0(0)/0x0(0)');
+    expect(repairOcrDigits('active Fa@/1, Fae/4, Gie/1')).toBe('active Fa0/1, Fa0/4, Gi0/1');
+  });
+
+  it('keeps @ between letters and ordinary words containing e', () => {
+    expect(repairOcrDigits('password eX$1mM@x and admin@example.com')).toBe('password eX$1mM@x and admin@example.com');
+    expect(repairOcrDigits('Use the Serial interface; see the table')).toBe('Use the Serial interface; see the table');
   });
 });
 

@@ -9,6 +9,7 @@ import {
   parseChoiceAnswer,
   parseChoiceOptions,
   parseDragDrop,
+  repairOcrDigits,
 } from '../convertedExam/questionParsing';
 import { IneligibilityReason, mockIneligibility, ReviewFlag } from '../questionEligibility';
 
@@ -265,12 +266,13 @@ export function parseConvertedArchive(files: string[], readText: (relativePath: 
         return;
       }
 
-      const questionText = decodeLiteralLineBreaks((record.question ?? '').trim());
-      const codeBlock = decodeLiteralLineBreaks(record.code_block ?? '').replace(/^\n+|\s+$/g, '');
-      const rawOptions = (record.options ?? '').trim();
-      const rawCorrectAnswer = (record.correct_answer ?? '').trim();
+      // The text was read from the PDF; repair its systematic 0 -> @ / e misreadings.
+      const questionText = repairOcrDigits(decodeLiteralLineBreaks((record.question ?? '').trim()));
+      const codeBlock = repairOcrDigits(decodeLiteralLineBreaks(record.code_block ?? '').replace(/^\n+|\s+$/g, ''));
+      const rawOptions = repairOcrDigits((record.options ?? '').trim());
+      const rawCorrectAnswer = repairOcrDigits((record.correct_answer ?? '').trim());
       const sourceCategory = (record.category ?? '').trim() || null;
-      const explanation = decodeLiteralLineBreaks((record.explanation ?? '').trim());
+      const explanation = repairOcrDigits(decodeLiteralLineBreaks((record.explanation ?? '').trim()));
       const suggestion = suggestTopicDay({ questionText, codeBlock, sourceCategory, rawOptions, explanation });
       const categoryDomain = domainFromCategory(sourceCategory);
       const domain = categoryDomain ?? (suggestion ? domainForCourseDay(suggestion.day) : null);
