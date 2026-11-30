@@ -1,5 +1,38 @@
-export type QuestionType = 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE';
+export type QuestionType = 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'DRAG_AND_DROP' | 'LAB' | 'OTHER';
 export type ExamStatus = 'IN_PROGRESS' | 'COMPLETED';
+export type CcnaDomain =
+  | 'NETWORK_FUNDAMENTALS'
+  | 'NETWORK_ACCESS'
+  | 'IP_CONNECTIVITY'
+  | 'IP_SERVICES'
+  | 'SECURITY_FUNDAMENTALS'
+  | 'AUTOMATION_PROGRAMMABILITY';
+
+export interface IneligibleReason {
+  code: string;
+  message: string;
+}
+
+export interface ReviewFlag {
+  issue: string;
+  source: string;
+}
+
+export interface DragDropItem {
+  id: string;
+  text: string;
+}
+
+export interface DragDropPair {
+  targetId: string;
+  itemId: string;
+}
+
+export interface DragDropDefinition {
+  mode: 'TARGET' | 'CATEGORY';
+  items: DragDropItem[];
+  targets: DragDropItem[];
+}
 
 export interface Topic {
   id: string;
@@ -26,8 +59,94 @@ export interface Question {
   questionText: string;
   questionType: QuestionType;
   explanation: string;
-  topic: Pick<Topic, 'id' | 'dayNumber' | 'name' | 'slug'>;
+  domain: CcnaDomain | null;
+  domainLabel: string | null;
+  topic: Pick<Topic, 'id' | 'dayNumber' | 'name' | 'slug'> | null;
+  source: { exam: string; questionNumber: number | null; category: string | null; pages: string | null; importBatchId: string | null } | null;
+  codeBlock: string | null;
+  referencesText: string | null;
+  rawOptions: string | null;
+  rawCorrectAnswer: string | null;
+  answerKnown: boolean;
+  dragDrop: (DragDropDefinition & { key: DragDropPair[]; validated: boolean; issues: string[] }) | null;
   options: QuestionOption[];
+  images: { question: string | null; answer: string | null; exhibit: string | null };
+  exhibitRequired: boolean;
+  exhibitApprovedAt: string | null;
+  reviewFlags: ReviewFlag[];
+  reviewResolvedAt: string | null;
+  scoringIssues: IneligibleReason[];
+  mockEligible: boolean;
+  ineligibleReasons: IneligibleReason[];
+  lockedByActiveAttempt: boolean;
+  updatedAt: string;
+}
+
+export interface QuestionSummary {
+  total: number;
+  imported: number;
+  mockEligible: number;
+  withWarnings: number;
+  byDomain: Record<string, number>;
+  eligibleByDomain: Record<string, number>;
+  byType: Record<string, number>;
+  ineligibleByReason: Record<string, number>;
+  sourceExams: Array<{ exam: string; total: number; mockEligible: number; withWarnings: number }>;
+}
+
+export interface ArchivePreviewRow {
+  externalId: string | null;
+  exam: string | null;
+  questionNumber: number | null;
+  sourceFile: string;
+  row: number;
+  questionType: QuestionType | null;
+  domain: CcnaDomain | null;
+  sourceCategory: string | null;
+  status: 'NEW' | 'DUPLICATE' | 'ERROR';
+  questionPreview: string;
+  hasQuestionImage: boolean;
+  hasAnswerImage: boolean;
+  warnings: string[];
+  errors: string[];
+  mockEligible: boolean;
+  ineligibleReasons: IneligibleReason[];
+}
+
+export interface ArchivePreview {
+  token: string;
+  fileName: string;
+  createdAt: string;
+  totals: {
+    rows: number;
+    newRows: number;
+    duplicates: number;
+    errors: number;
+    withWarnings: number;
+    mockEligible: number;
+    questionImages: number;
+    answerImages: number;
+    byType: Record<string, number>;
+    ineligibleByReason: Record<string, number>;
+  };
+  exams: Array<{ exam: string; rows: number; byType: Record<string, number>; newRows: number; duplicates: number; errors: number; mockEligible: number; questionImages: number; answerImages: number }>;
+  archiveWarnings: string[];
+  sideFiles: { reviewCsv: string | null; pageMapCsv: string | null };
+  rows: ArchivePreviewRow[];
+}
+
+export interface ArchiveCommitResult {
+  batchId: string;
+  fileName: string;
+  totalRows: number;
+  importedCount: number;
+  skippedDuplicates: number;
+  failedCount: number;
+  assetsStored: number;
+  assetsKept: number;
+  imported: string[];
+  duplicates: string[];
+  failed: Array<{ externalId: string | null; sourceFile: string; row: number; reason: string }>;
 }
 
 export interface ExamQuestion {
