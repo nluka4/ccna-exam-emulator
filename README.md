@@ -184,11 +184,16 @@ exam,q_no,type,category,question,code_block,options,correct_answer,explanation,r
 - Supported `type` values: `single_choice`, `multiple_choice`, `drag_and_drop`, `lab`, `other`.
 - Options: `A. text || B. text`; answers `C` or `A, D`; drag and drop `ITEMS: a | b || TARGETS: x | y` with answers `target -> item || target -> item` (repeated targets form category groups, items may be reused, unused items are allowed). `UNKNOWN` answers are kept but never scored.
 - Literal `\n` sequences become line breaks; command indentation is preserved.
+- The text was read from the PDF, so the importer repairs its systematic misreadings: the digit 0 read as `@` (`Area @`, `Fa@/1`) or as `e` in interface names (`Fae/4`), and the `_ ` / `. ` left where a radio button was in front of an answer choice.
 - Questions get stable, source-qualified IDs such as `exam-a-q01`, and images are stored per exam (`exam-a/q01_question.png`), so identical file names in different exams never collide. Empty `answer_image` values are fine.
 
 The upload is extracted safely (no path traversal, symlinks or oversized entries), validated, and shown as a **preview** (counts by exam and type, row warnings, rejected rows, mock-ineligibility reasons) before anything is written. Confirming imports each valid row; existing IDs are skipped, so retrying the same archive is safe and keeps edits made in the question bank. Rows that cannot be imported are listed with the reason.
 
-Categories that name a CCNA domain are mapped to it; others stay unassigned. `review.csv` and `page_map.csv` notes are attached to their questions and shown as OCR warnings in the question bank, where domains, text, options, answer keys and drag-and-drop mappings can be corrected (the same validation runs again), OCR reviews marked resolved, and spoiler-free exhibits approved.
+Each question is sorted into a course day (Jeremy's IT Lab days 1-63) by a keyword classifier over its text, category, choices and explanation; a question whose category names no CCNA domain gets the domain of that day. Questions imported before this existed can be sorted with **Sort into course days** in the question bank, and a day can be changed per question in the editor. Categories that name a CCNA domain are mapped to it. `review.csv` and `page_map.csv` notes are attached to their questions and shown as OCR warnings in the question bank, where domains, text, options, answer keys and drag-and-drop mappings can be corrected (the same validation runs again), OCR reviews marked resolved, and spoiler-free exhibits approved.
+
+### Question pictures
+
+The question image of each row is the original page and the faithful copy of the question (the CSV text can contain reading errors). Exams and the question bank show it, with the text version behind a toggle. Two parts of a page can reveal the answer, so the shown copy is cut: the bold `N/74 title` header (titles often name the answer) and the answer choices (pages can show the correct choice in a green box). The choices are located by their radio buttons / check boxes and rendered as answer buttons instead. The untouched page and the answer image stay locked until the exam is finished. Cleaned copies are cached next to the originals (`*.exam-v2.png`).
 
 ### Application data directory
 
@@ -223,7 +228,7 @@ Practice exams draw only scorable choice questions from the selected course days
 - 75 questions by default (`MOCK_EXAM_DEFAULT_QUESTIONS`), close to the length of the real exam; another count can be chosen. Quotas use largest-remainder rounding with a stable tie-break (remainder, then weight, then blueprint order).
 - The setup page shows required vs eligible questions per domain. If the bank is short it lists the deficits and the largest feasible count, which you can choose explicitly. Quotas and eligibility are enforced on the server.
 - Questions are drawn randomly without replacement and shuffled; answer options are shuffled only when no option refers to another ("All of the above", "Both A and C").
-- Excluded from the mock: labs/other items, unknown answers, unparseable options or invalid keys, unvalidated drag-and-drop mappings, questions without a domain, pending OCR reviews that affect choices/text, and exhibit-dependent questions without an approved spoiler-free exhibit. Original screenshots are never shown during the mock.
+- Excluded from the mock: labs/other items, unknown answers, unparseable options or invalid keys, unvalidated drag-and-drop mappings, questions without a domain, pending OCR reviews that affect choices/text, and exhibit-dependent questions that have neither a question picture nor an approved exhibit. During the mock only the cleaned question picture is shown (see *Question pictures*), never the original page.
 - A 120-minute server-side deadline (`MOCK_EXAM_MINUTES`). One question at a time: the answer can change until **Next**, then it is locked. Skipping and submitting ask for confirmation. Refresh resumes at the same question. At the deadline the attempt is finalized automatically (on access and by a background sweep); unanswered questions count as incorrect.
 - Results show the raw score, percentage, practice scaled score, per-domain results, and missed/unanswered questions with explanations, references and answer images. Answer images and keys are only served once the attempt is completed. Mock attempts are labelled in history; all scores are practice scores.
 
@@ -256,8 +261,9 @@ The default passing threshold is `PASSING_SCORE=825`. This is an application pra
 - `GET /api/questions`
 - `GET /api/questions/summary`
 - `GET /api/questions/:id`
-- `PATCH /api/questions/:id` (domain, text, code, raw options/answer, explanation, `exhibitRequired`, `reviewResolved`)
-- `GET /api/questions/:id/images/:kind` (`question`, `answer`, `exhibit`; 403 while the question is in a running exam)
+- `PATCH /api/questions/:id` (domain, text, code, raw options/answer, explanation, `exhibitRequired`, `reviewResolved`, `topicDay`)
+- `POST /api/questions/assign-topics` (sorts imported questions that have no course day yet)
+- `GET /api/questions/:id/images/:kind` (`picture` = cleaned page, always available; `question`, `answer`, `exhibit`; `question` and `answer` return 403 while the question is in a running exam)
 - `POST /api/questions/:id/exhibit` (multipart `file`, or `{ "useQuestionImage": true }`), `DELETE /api/questions/:id/exhibit`
 - Filters: `search`, `topicId`, `questionType`, `dayMin`, `dayMax`, `domain` (or `UNASSIGNED`), `sourceExam`, `origin` (`IMPORTED`/`COURSE`), `hasReviewFlags`, `mockEligible`, `ineligibleReason`
 
@@ -275,7 +281,7 @@ The default passing threshold is `PASSING_SCORE=825`. This is an application pra
 - `GET /api/exams/:id`
 - `PUT /api/exams/:examId/answers/:attemptQuestionId` (`selectedOptionLabels` or `dragDropResponse`)
 - `POST /api/exams/:id/finish`
-- `GET /api/exams/:examId/questions/:attemptQuestionId/:kind` (`exhibit`, `question-image`, `answer-image`; the last two only after completion)
+- `GET /api/exams/:examId/questions/:attemptQuestionId/:kind` (`picture`, `exhibit`, `question-image`, `answer-image`; the last two only after completion)
 
 ### Mock exams
 
