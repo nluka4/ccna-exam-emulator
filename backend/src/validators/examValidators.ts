@@ -60,4 +60,6 @@ export const updateQuestionSchema = z.object({
   rawCorrectAnswer: z.string().max(20_000).optional(),
   exhibitRequired: z.boolean().optional(),
   reviewResolved: z.boolean().optional(),
+  /** Course day the question belongs to; null removes it from the course topics. */
+  topicDay: z.number().int().min(1).max(500).nullable().optional(),
 }).strict();

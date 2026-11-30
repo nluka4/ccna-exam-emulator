@@ -1,6 +1,7 @@
 import path from 'path';
 import { parse } from 'csv-parse/sync';
-import { CcnaDomainKey, domainFromCategory } from '../../utils/ccnaDomains';
+import { CcnaDomainKey, domainForCourseDay, domainFromCategory } from '../../utils/ccnaDomains';
+import { suggestTopicDay } from '../topics/topicClassifier';
 import {
   decodeLiteralLineBreaks,
   detectsExhibit,
@@ -48,6 +49,8 @@ export interface ArchiveCandidate {
   referencesText: string | null;
   sourceCategory: string | null;
   domain: CcnaDomainKey | null;
+  /** Course day suggested by the topic classifier (the commit stores it as the topic). */
+  suggestedTopicDay: number | null;
   rawOptions: string;
   rawCorrectAnswer: string;
   answerKnown: boolean;
@@ -267,7 +270,10 @@ export function parseConvertedArchive(files: string[], readText: (relativePath: 
       const rawOptions = (record.options ?? '').trim();
       const rawCorrectAnswer = (record.correct_answer ?? '').trim();
       const sourceCategory = (record.category ?? '').trim() || null;
-      const domain = domainFromCategory(sourceCategory);
+      const explanation = decodeLiteralLineBreaks((record.explanation ?? '').trim());
+      const suggestion = suggestTopicDay({ questionText, codeBlock, sourceCategory, rawOptions, explanation });
+      const categoryDomain = domainFromCategory(sourceCategory);
+      const domain = categoryDomain ?? (suggestion ? domainForCourseDay(suggestion.day) : null);
       const sideKey = keyOf(exam, questionNumber);
       const reviewFlags = [...(side.review.get(sideKey) ?? [])];
       const pageInfo = side.pages.get(sideKey);
@@ -292,8 +298,9 @@ export function parseConvertedArchive(files: string[], readText: (relativePath: 
         answerKnown = !/^unknown$/i.test(rawCorrectAnswer) && rawCorrectAnswer !== '';
       }
 
-      if (!sourceCategory) warnings.push('category is empty; assign a domain in the question bank');
-      else if (!domain) warnings.push(`category "${sourceCategory}" does not match a CCNA domain; assign one in the question bank`);
+      const categoryProblem = !sourceCategory ? 'category is empty' : !categoryDomain ? `category "${sourceCategory}" does not match a CCNA domain` : null;
+      if (categoryProblem && domain && suggestion) warnings.push(`${categoryProblem}; domain taken from the suggested course day ${suggestion.day}`);
+      else if (categoryProblem) warnings.push(`${categoryProblem}; assign a domain in the question bank`);
       if (!questionImage.ref) warnings.push('no question image');
       if (!answerImage.ref) warnings.push('no answer image');
       for (const flag of reviewFlags) warnings.push(`OCR review: ${flag.issue}`);
@@ -307,10 +314,11 @@ export function parseConvertedArchive(files: string[], readText: (relativePath: 
         questionType,
         questionText,
         codeBlock: codeBlock || null,
-        explanation: decodeLiteralLineBreaks((record.explanation ?? '').trim()),
+        explanation,
         referencesText: (record.reference ?? '').trim() || null,
         sourceCategory,
         domain,
+        suggestedTopicDay: suggestion?.day ?? null,
         rawOptions,
         rawCorrectAnswer,
         answerKnown,

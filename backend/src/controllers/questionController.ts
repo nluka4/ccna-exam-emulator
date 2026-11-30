@@ -23,6 +23,9 @@ export const questionController = {
     const id = uuidSchema.parse(req.params.id);
     res.json({ success: true, data: await questionService.revokeExhibit(id) });
   }),
+  assignTopics: asyncHandler(async (_req: Request, res: Response) => {
+    res.json({ success: true, data: await questionService.assignTopics() });
+  }),
   summary: asyncHandler(async (_req: Request, res: Response) => {
     res.json({ success: true, data: await questionService.summary() });
   }),

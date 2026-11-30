@@ -86,6 +86,7 @@ export interface Question {
 export interface QuestionSummary {
   total: number;
   imported: number;
+  importedWithoutTopic: number;
   mockEligible: number;
   withWarnings: number;
   byDomain: Record<string, number>;

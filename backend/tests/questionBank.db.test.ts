@@ -80,4 +80,36 @@ describe.skipIf(!hasTestDatabase)('question bank filters and corrections (databa
     expect((await request(app).patch(`/api/questions/${course.id}`).send({ isCorrect: true })).status).toBe(422);
     expect((await request(app).patch(`/api/questions/${course.id}`).send({ domain: 'IP_SERVICES' })).body.data.domain).toBe('IP_SERVICES');
   });
+
+  it('sorts imported questions into course days without overwriting manual choices', async () => {
+    const { prisma } = await import('../src/config/prisma');
+    await prisma.topic.createMany({ data: [
+      { dayNumber: 37, name: 'NTP', slug: 'day-37-ntp', order: 37 },
+      { dayNumber: 60, name: 'JSON, XML, & YAML', slug: 'day-60-json', order: 60 },
+      { dayNumber: 38, name: 'DNS', slug: 'day-38-dns', order: 38 },
+    ] });
+    // A manual choice made before sorting is kept.
+    const b4 = await byExternalId('exam-b-q04');
+    const manual = await request(app).patch(`/api/questions/${b4.id}`).send({ topicDay: 38 });
+    expect(manual.body.data.topic.dayNumber).toBe(38);
+    expect((await request(app).patch(`/api/questions/${b4.id}`).send({ topicDay: 99 })).status).toBe(422);
+
+    const before = await request(app).get('/api/questions/summary');
+    const sorted = await request(app).post('/api/questions/assign-topics');
+    expect(sorted.status).toBe(200);
+    expect(sorted.body.data.assigned).toBeGreaterThanOrEqual(1);
+    expect((await byExternalId('exam-b-q01')).topic.dayNumber).toBe(37);
+    expect((await byExternalId('exam-b-q04')).topic.dayNumber).toBe(38);
+    const after = await request(app).get('/api/questions/summary');
+    expect(after.body.data.importedWithoutTopic).toBe(before.body.data.importedWithoutTopic - sorted.body.data.assigned);
+
+    // Moving a question without a domain onto a course day gives it that day's domain.
+    const a6 = await byExternalId('exam-a-q06');
+    const unassigned = await request(app).patch(`/api/questions/${a6.id}`).send({ domain: null });
+    expect(unassigned.body.data.domain).toBeNull();
+    const placed = await request(app).patch(`/api/questions/${a6.id}`).send({ topicDay: 37 });
+    expect(placed.body.data.domain).toBe('IP_SERVICES');
+    const removed = await request(app).patch(`/api/questions/${a6.id}`).send({ topicDay: null });
+    expect(removed.body.data.topic).toBeNull();
+  });
 });

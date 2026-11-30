@@ -26,6 +26,14 @@ export interface QuestionUpdate {
   rawCorrectAnswer?: string;
   exhibitRequired?: boolean;
   reviewResolved?: boolean;
+  topicDay?: number | null;
+}
+
+export interface TopicAssignmentResult {
+  examined: number;
+  assigned: number;
+  unmatched: number;
+  domainsFilled: number;
 }
 
 export const questionsApi = {
@@ -39,6 +47,11 @@ export const questionsApi = {
   },
   async summary(): Promise<QuestionSummary> {
     const response = await apiClient.get('/questions/summary');
+    return response.data.data;
+  },
+  /** Sorts imported questions without a course day into one. */
+  async assignTopics(): Promise<TopicAssignmentResult> {
+    const response = await apiClient.post('/questions/assign-topics');
     return response.data.data;
   },
   async update(id: string, patch: QuestionUpdate): Promise<Question> {

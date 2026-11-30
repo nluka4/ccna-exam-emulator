@@ -5,6 +5,7 @@ import { dataPaths, ensureDataDirs, resolveAssetPath } from '../../config/dataPa
 import { logger } from '../../config/logger';
 import { archiveImportRepository } from '../../repositories/archiveImportRepository';
 import { AppError, NotFoundError, ValidationError } from '../../types/api';
+import { assignTopicsToImportedQuestions } from '../topics/topicAssignment';
 import { ArchiveCandidate, ArchiveRowError, parseConvertedArchive, ParsedArchive } from './convertedArchive';
 import { extractZipSafely, UnsafeArchiveError } from './zipExtractor';
 
@@ -245,6 +246,9 @@ export const archiveImportService = {
         }
       }
 
+      // Sort the new questions into course days (and fill missing domains from them).
+      const topics = await assignTopicsToImportedQuestions({ importBatchId: batch.id });
+
       // Keep the source CSVs (not the images, which now live in assets/) with the batch.
       const archiveDir = path.join(dataPaths.imports(), batch.id);
       const sourceCsvs = [
@@ -267,6 +271,7 @@ export const archiveImportService = {
         failedCount: failed.length,
         assetsStored,
         assetsKept,
+        topicsAssigned: topics.assigned,
         imported,
         duplicates,
         failed,

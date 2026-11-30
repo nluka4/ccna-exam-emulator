@@ -7,7 +7,9 @@ import { cleanPicturePath, ensureCleanPicture } from './pictures/questionPicture
 import { questionRepository, QuestionListFilters, QuestionWithRelations } from '../repositories/questionRepository';
 import { topicRepository } from '../repositories/topicRepository';
 import { AppError, NotFoundError, ValidationError } from '../types/api';
-import { CCNA_DOMAIN_LABELS, CCNA_DOMAINS, CcnaDomainKey } from '../utils/ccnaDomains';
+import { prisma } from '../config/prisma';
+import { CCNA_DOMAIN_LABELS, CCNA_DOMAINS, CcnaDomainKey, domainForCourseDay } from '../utils/ccnaDomains';
+import { assignTopicsToImportedQuestions } from './topics/topicAssignment';
 import {
   decodeLiteralLineBreaks,
   parseChoiceAnswer,
@@ -131,6 +133,7 @@ export interface QuestionUpdateInput {
   rawCorrectAnswer?: string;
   exhibitRequired?: boolean;
   reviewResolved?: boolean;
+  topicDay?: number | null;
 }
 
 export type QuestionImageKind = 'question' | 'answer' | 'exhibit' | 'picture';
@@ -218,6 +221,11 @@ export const questionService = {
     return questions.map((question) => toQuestionDto(question, locked.has(question.id)));
   },
 
+  /** Sorts imported questions that have no course day yet into one (see topicClassifier). */
+  assignTopics() {
+    return assignTopicsToImportedQuestions();
+  },
+
   /** Counts for the question bank: by source exam, domain, type, eligibility and reason. */
   async summary() {
     const questions = await questionRepository.findAllForSummary();
@@ -250,6 +258,7 @@ export const questionService = {
     return {
       total: questions.length,
       imported: questions.filter((question) => question.sourceExam).length,
+      importedWithoutTopic: questions.filter((question) => question.sourceExam && !question.topicId).length,
       mockEligible,
       withWarnings,
       byDomain,
@@ -281,6 +290,20 @@ export const questionService = {
     if (input.referencesText !== undefined) data.referencesText = input.referencesText || null;
     if (input.exhibitRequired !== undefined) data.exhibitRequired = input.exhibitRequired;
     if (input.reviewResolved !== undefined) data.reviewResolvedAt = input.reviewResolved ? new Date() : null;
+    if (input.topicDay !== undefined) {
+      if (input.topicDay === null) {
+        data.topic = { disconnect: true };
+      } else {
+        const topic = await prisma.topic.findUnique({ where: { dayNumber: input.topicDay } });
+        if (!topic) throw new ValidationError(`Course day ${input.topicDay} does not exist`);
+        data.topic = { connect: { id: topic.id } };
+        // A question without a blueprint domain takes the domain of its course day.
+        if (input.domain === undefined && !question.domain) {
+          const domain = domainForCourseDay(input.topicDay);
+          if (domain) data.domain = domain;
+        }
+      }
+    }
 
     const touchesKey = input.rawOptions !== undefined || input.rawCorrectAnswer !== undefined || input.questionType !== undefined;
     let options: Array<{ label: string; text: string; isCorrect: boolean; order: number }> | undefined;

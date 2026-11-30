@@ -42,6 +42,20 @@ export function TopicsPage() {
   const [params, setParams] = useSearchParams();
   const { data: topics, loading, error, refetch } = useAsync(() => topicsApi.list(), []);
   const summary = useAsync(() => questionsApi.summary(), []);
+  const [sorting, setSorting] = useState(false);
+  const [sortMessage, setSortMessage] = useState<string | null>(null);
+  async function sortIntoDays() {
+    setSorting(true); setSortMessage(null);
+    try {
+      const result = await questionsApi.assignTopics();
+      setSortMessage(`Sorted ${result.assigned} question(s) into course days${result.unmatched ? `; ${result.unmatched} could not be matched and need a day set by hand` : ''}.`);
+      await Promise.all([summary.refetch(), refetch()]);
+    } catch (err) {
+      setSortMessage(err instanceof ApiRequestError ? err.message : 'Sorting failed');
+    } finally {
+      setSorting(false);
+    }
+  }
   const [filters, setFilters] = useState<FilterState>(() => filtersFromParams(params));
   const [results, setResults] = useState<Question[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -82,7 +96,8 @@ export function TopicsPage() {
       <div><p className="text-xs font-bold uppercase tracking-wider text-brand-400">Question bank</p><h1 className="mt-1 text-3xl font-black text-white">All Questions</h1><p className="mt-2 text-sm text-slate-500">Course questions are grouped by Jeremy's IT Lab day; imported exam questions can be filtered by CCNA domain, source exam, type, OCR warnings and mock eligibility.</p></div>
 
       {summary.data && summary.data.imported > 0 && <Card className="p-5">
-        <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-bold text-white">Imported exams</h2><p className="mt-1 text-xs text-slate-500">{summary.data.imported} imported · {summary.data.mockEligible} mock-eligible in total · {summary.data.withWarnings} with unresolved OCR warnings</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={() => apply({ ...emptyFilters(), hasReviewFlags: 'true' })} className="rounded-lg border border-amber-600/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200">OCR warnings ({summary.data.withWarnings})</button><button type="button" onClick={() => apply({ ...emptyFilters(), domain: 'UNASSIGNED' })} className="rounded-lg border border-ink-600 px-3 py-1.5 text-xs font-semibold text-slate-300">Unassigned domain ({summary.data.byDomain.UNASSIGNED ?? 0})</button></div></div>
+        <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="font-bold text-white">Imported exams</h2><p className="mt-1 text-xs text-slate-500">{summary.data.imported} imported · {summary.data.mockEligible} mock-eligible in total · {summary.data.withWarnings} with unresolved OCR warnings</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={() => apply({ ...emptyFilters(), hasReviewFlags: 'true' })} className="rounded-lg border border-amber-600/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200">OCR warnings ({summary.data.withWarnings})</button><button type="button" onClick={() => apply({ ...emptyFilters(), domain: 'UNASSIGNED' })} className="rounded-lg border border-ink-600 px-3 py-1.5 text-xs font-semibold text-slate-300">Unassigned domain ({summary.data.byDomain.UNASSIGNED ?? 0})</button>{summary.data.importedWithoutTopic > 0 && <button type="button" disabled={sorting} onClick={() => void sortIntoDays()} className="rounded-lg border border-brand-600/50 bg-brand-500/10 px-3 py-1.5 text-xs font-semibold text-brand-200 disabled:opacity-50">{sorting ? 'Sorting…' : `Sort ${summary.data.importedWithoutTopic} into course days`}</button>}</div></div>
+        {sortMessage && <p className="mt-2 text-xs text-brand-300">{sortMessage}</p>}
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">{sourceExams.map((exam) => <button key={exam.exam} type="button" onClick={() => apply({ ...emptyFilters(), sourceExam: exam.exam })} className="rounded-xl border border-ink-600 bg-ink-900/40 p-3 text-left transition hover:border-brand-500/50"><div className="font-semibold text-white">{exam.exam}</div><div className="mt-1 text-xs text-slate-500">{exam.total} questions · {exam.mockEligible} mock-eligible</div>{exam.withWarnings > 0 && <div className="mt-1 text-xs text-amber-300/80">{exam.withWarnings} with OCR warnings</div>}</button>)}</div>
         {Object.keys(summary.data.ineligibleByReason).length > 0 && <div className="mt-4 flex flex-wrap gap-2">{Object.entries(summary.data.ineligibleByReason).sort((a, b) => b[1] - a[1]).map(([code, count]) => <button key={code} type="button" onClick={() => apply({ ...emptyFilters(), ineligibleReason: code })} className="rounded-full border border-ink-600 px-3 py-1 text-xs text-slate-400 hover:border-ink-500">{INELIGIBLE_REASON_LABELS[code] ?? code}: {count}</button>)}</div>}
       </Card>}
