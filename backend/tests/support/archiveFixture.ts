@@ -1,12 +1,30 @@
 import yazl from 'yazl';
 
-/** A valid 1x1 PNG. Different trailing comments make files distinguishable by content. */
+function crc32(bytes: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+/**
+ * A valid 1x1 PNG. A text chunk carrying "#<tag>" (kept inside the file, so image
+ * decoders still read it) makes the files distinguishable by content.
+ */
 export function tinyPng(tag: string): Buffer {
   const base = Buffer.from(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==',
     'base64',
   );
-  return Buffer.concat([base, Buffer.from(`#${tag}`)]);
+  const typeAndData = Buffer.concat([Buffer.from('tEXt'), Buffer.from(`Comment\0#${tag}`, 'latin1')]);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(typeAndData.length - 4);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(typeAndData));
+  const iend = base.subarray(base.length - 12);
+  return Buffer.concat([base.subarray(0, base.length - 12), length, typeAndData, crc, iend]);
 }
 
 const HEADER = 'exam,q_no,type,category,question,code_block,options,correct_answer,explanation,reference,question_image,answer_image';
