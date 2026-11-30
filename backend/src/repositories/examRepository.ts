@@ -92,6 +92,41 @@ export const examRepository = {
   },
 
   /**
+   * Saves the response of the CURRENT mock question only. The conditions are part of the
+   * update itself, so a concurrent "Next" or expiry can never let a locked answer change.
+   */
+  async updateCurrentMockAnswer(attemptId: string, position: number, selectedOptionLabels: string[], response: unknown, now: Date) {
+    const answered = selectedOptionLabels.length > 0 || (Array.isArray(response) && response.length > 0);
+    const result = await prisma.examAttemptQuestion.updateMany({
+      where: {
+        attemptId,
+        position,
+        lockedAt: null,
+        attempt: { is: { status: 'IN_PROGRESS', currentPosition: position, deadlineAt: { gt: now } } },
+      },
+      data: {
+        selectedOptionLabels: selectedOptionLabels as Prisma.InputJsonValue,
+        response: response === null ? Prisma.JsonNull : (response as Prisma.InputJsonValue),
+        answeredAt: answered ? now : null,
+      },
+    });
+    return result.count === 1;
+  },
+
+  /** Locks the current mock question and moves forward. Returns false if another request already did. */
+  advanceMock(attemptId: string, fromPosition: number, now: Date) {
+    return prisma.$transaction(async (tx) => {
+      const moved = await tx.examAttempt.updateMany({
+        where: { id: attemptId, status: 'IN_PROGRESS', currentPosition: fromPosition, deadlineAt: { gt: now } },
+        data: { currentPosition: fromPosition + 1 },
+      });
+      if (moved.count !== 1) return false;
+      await tx.examAttemptQuestion.updateMany({ where: { attemptId, position: fromPosition }, data: { lockedAt: now } });
+      return true;
+    });
+  },
+
+  /**
    * Completes an attempt exactly once. The status flip is a conditional update, so a
    * concurrent or repeated finalization (timer expiry + manual submit) is harmless.
    */

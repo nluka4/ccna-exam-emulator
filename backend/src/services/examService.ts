@@ -5,6 +5,7 @@ import { env } from '../config/env';
 import { resolveAssetPath } from '../config/dataPaths';
 import { AppError, NotFoundError, ValidationError } from '../types/api';
 import { DragDropPairDTO } from '../types/domain';
+import { CCNA_DOMAIN_LABELS, CCNA_DOMAINS, isCcnaDomain } from '../utils/ccnaDomains';
 import { calculateExamScore } from '../utils/scoring';
 import { shuffle } from '../utils/shuffle';
 import { validateDragDropResponse } from './convertedExam/questionParsing';
@@ -22,14 +23,57 @@ import { toEligibilityInput } from './questionService';
 
 export type AttemptImageKind = 'exhibit' | 'question-image' | 'answer-image';
 
+export interface DomainResult {
+  domain: string;
+  label: string;
+  total: number;
+  correct: number;
+  answered: number;
+  percentage: number;
+}
+
+/** Per-domain breakdown of a scored attempt (questions without a domain are grouped). */
+export function computeDomainResults(questions: StoredAttempt['questions'], correctness: Map<string, boolean>): DomainResult[] {
+  const results = new Map<string, DomainResult>();
+  for (const question of questions) {
+    const domain = readSnapshot(question.questionSnapshot).domain ?? 'UNASSIGNED';
+    const entry = results.get(domain) ?? {
+      domain,
+      label: isCcnaDomain(domain) ? CCNA_DOMAIN_LABELS[domain] : 'Unassigned',
+      total: 0,
+      correct: 0,
+      answered: 0,
+      percentage: 0,
+    };
+    entry.total += 1;
+    if (correctness.get(question.id)) entry.correct += 1;
+    if (isAnswered(question)) entry.answered += 1;
+    results.set(domain, entry);
+  }
+  const order = [...CCNA_DOMAINS, 'UNASSIGNED'] as string[];
+  return [...results.values()]
+    .map((entry) => ({ ...entry, percentage: Number(((entry.correct / entry.total) * 100).toFixed(2)) }))
+    .sort((a, b) => order.indexOf(a.domain) - order.indexOf(b.domain));
+}
+
 export function toAttemptDto(attempt: StoredAttempt) {
   const completed = attempt.status === 'COMPLETED';
+  // A running mock exam only reveals questions up to the current one.
+  const visible = !completed && attempt.mode === 'MOCK'
+    ? attempt.questions.filter((question) => question.position <= attempt.currentPosition)
+    : attempt.questions;
   return {
     id: attempt.id,
     mode: attempt.mode,
     status: attempt.status,
     totalQuestions: attempt.totalQuestions,
     answeredCount: attempt.questions.filter(isAnswered).length,
+    currentPosition: attempt.currentPosition,
+    deadlineAt: attempt.deadlineAt,
+    durationMinutes: attempt.durationMinutes,
+    domainQuotas: attempt.domainQuotas,
+    domainResults: completed ? attempt.domainResults : null,
+    autoSubmitted: Boolean(completed && attempt.deadlineAt && attempt.completedAt && attempt.completedAt.getTime() >= attempt.deadlineAt.getTime()),
     correctAnswers: attempt.correctAnswers,
     missedAnswers: attempt.missedAnswers,
     percentage: attempt.percentage,
@@ -37,8 +81,21 @@ export function toAttemptDto(attempt: StoredAttempt) {
     passed: attempt.passed,
     startedAt: attempt.startedAt,
     completedAt: attempt.completedAt,
-    questions: attempt.questions.map((question) => completed ? toReviewQuestionDto(question) : toActiveQuestionDto(question)),
+    questions: visible.map((question) => completed
+      ? toReviewQuestionDto(question)
+      : toActiveQuestionDto(question, attempt.mode === 'MOCK' && question.position < attempt.currentPosition)),
   };
+}
+
+export function isExpired(attempt: Pick<StoredAttempt, 'status' | 'deadlineAt'>, now = new Date()): boolean {
+  return attempt.status === 'IN_PROGRESS' && attempt.deadlineAt !== null && attempt.deadlineAt.getTime() <= now.getTime();
+}
+
+/** Loads an attempt, finalizing it first if its server deadline has passed. */
+export async function loadAttemptWithExpiry(attemptId: string) {
+  const attempt = await examRepository.findById(attemptId);
+  if (!attempt) throw new NotFoundError(`Exam attempt ${attemptId} was not found`);
+  return isExpired(attempt) ? finalizeAttempt(attemptId) : attempt;
 }
 
 export interface AnswerSubmission {
@@ -85,7 +142,8 @@ export async function finalizeAttempt(attemptId: string) {
   const questionUpdates = attempt.questions.map((question) => ({ id: question.id, isCorrect: evaluateAttemptQuestion(question) }));
   const correctAnswers = questionUpdates.filter((question) => question.isCorrect).length;
   const score = calculateExamScore(correctAnswers, attempt.totalQuestions, env.PASSING_SCORE);
-  const completed = await examRepository.completeAttempt(attemptId, { ...score, questionUpdates });
+  const domainResults = computeDomainResults(attempt.questions, new Map(questionUpdates.map((item) => [item.id, item.isCorrect])));
+  const completed = await examRepository.completeAttempt(attemptId, { ...score, questionUpdates, domainResults });
   if (!completed) throw new NotFoundError(`Exam attempt ${attemptId} was not found`);
   return completed;
 }
@@ -137,9 +195,7 @@ export const examService = {
   },
 
   async getAttempt(id: string) {
-    const attempt = await examRepository.findById(id);
-    if (!attempt) throw new NotFoundError(`Exam attempt ${id} was not found`);
-    return toAttemptDto(attempt);
+    return toAttemptDto(await loadAttemptWithExpiry(id));
   },
 
   async getActiveAttempt() {
@@ -182,12 +238,14 @@ export const examService = {
    * original question screenshots and answer images only after the attempt is completed.
    */
   async getAttemptImage(attemptId: string, attemptQuestionId: string, kind: AttemptImageKind) {
-    const attempt = await examRepository.findById(attemptId);
-    if (!attempt) throw new NotFoundError(`Exam attempt ${attemptId} was not found`);
+    const attempt = await loadAttemptWithExpiry(attemptId);
     const question = attempt.questions.find((item) => item.id === attemptQuestionId);
     if (!question) throw new NotFoundError('The requested question does not belong to this exam');
     if (kind !== 'exhibit' && attempt.status !== 'COMPLETED') {
       throw new AppError('ANSWER_LOCKED', 'Answer material is only available after the exam is completed', 403);
+    }
+    if (attempt.status !== 'COMPLETED' && attempt.mode === 'MOCK' && question.position > attempt.currentPosition) {
+      throw new AppError('QUESTION_NOT_REACHED', 'This question has not been reached yet', 403);
     }
     const snapshot = readSnapshot(question.questionSnapshot);
     const stored = kind === 'exhibit' ? snapshot.exhibitImagePath : kind === 'question-image' ? snapshot.questionImagePath : snapshot.answerImagePath;
