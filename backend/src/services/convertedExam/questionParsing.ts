@@ -273,7 +273,16 @@ export function validateDragDropResponse(spec: Pick<DragDropSpec, 'mode' | 'item
   return null;
 }
 
-/** True when the question refers to an exhibit/topology that only exists as an image. */
+/**
+ * True when the question refers to an exhibit/topology that only exists as an image,
+ * e.g. "Refer to the exhibit", "the network shown above", "the OSPF network above".
+ */
 export function detectsExhibit(questionText: string): boolean {
-  return /\[exhibit|\bexhibit\b|\bshown in the (?:graphic|figure|diagram)\b/i.test(questionText);
+  return [
+    /\[exhibit|\bexhibit\b/i,
+    /\bshown (?:above|below)\b/i,
+    /\b(?:network|topology|diagram|graphic|figure|image|table)\s+(?:shown\s+)?(?:above|below)\b/i,
+    /\bin the (?:topology|diagram|graphic|figure)\b/i,
+    /\bfollowing (?:topology|diagram|graphic|figure|network diagram)\b/i,
+  ].some((pattern) => pattern.test(questionText));
 }

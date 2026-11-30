@@ -138,6 +138,11 @@ describe('text helpers', () => {
   it('detects exhibit-dependent questions', () => {
     expect(detectsExhibit('Refer to the exhibit. Which route?')).toBe(true);
     expect(detectsExhibit('[Exhibit: see image] Which route?')).toBe(true);
+    expect(detectsExhibit('You administer the network shown above. RouterA is a DHCP server.')).toBe(true);
+    expect(detectsExhibit('You administer the OSPF network above.')).toBe(true);
+    expect(detectsExhibit('You connect SwitchA and SwitchB as shown above.')).toBe(true);
+    expect(detectsExhibit('You administer the network shown below: LANB Serial 0/0')).toBe(true);
     expect(detectsExhibit('Which protocol uses UDP 123?')).toBe(false);
+    expect(detectsExhibit('Which statements above about OSPF areas are true?')).toBe(false);
   });
 });
