@@ -30,7 +30,7 @@ export function QuestionCard({ question, number, onUpdated }: { question: Questi
       <RichText text={question.questionText || '(no question text)'} className="text-base leading-7 text-slate-100" />
       <CodeBlock code={question.codeBlock} className="mt-3" />
 
-      {question.questionType === 'LAB' && question.rawOptions && <div className="mt-4"><h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Tasks</h4><RichText text={question.rawOptions.replace(/\n/g, '\n')} className="mt-1 text-sm leading-6 text-slate-300" /></div>}
+      {question.questionType === 'LAB' && question.rawOptions && <div className="mt-4"><h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Tasks</h4><RichText text={question.rawOptions.replace(/\\n/g, '\n')} className="mt-1 text-sm leading-6 text-slate-300" /></div>}
 
       {(question.questionType === 'SINGLE_CHOICE' || question.questionType === 'MULTIPLE_CHOICE') && <div className="mt-4 space-y-2">{question.options.map((option) => (
         <div key={option.id} className={`rounded-lg border px-3 py-2 text-sm ${option.isCorrect ? 'border-brand-500/40 bg-brand-500/10 text-brand-200' : 'border-ink-700 text-slate-400'}`}>
