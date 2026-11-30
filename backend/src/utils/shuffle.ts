@@ -1,7 +1,8 @@
-export function shuffle<T>(values: readonly T[]): T[] {
+/** Fisher–Yates shuffle; `random` can be injected for deterministic tests. */
+export function shuffle<T>(values: readonly T[], random: () => number = Math.random): T[] {
   const copy = [...values];
   for (let index = copy.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
+    const swapIndex = Math.floor(random() * (index + 1));
     const current = copy[index];
     const target = copy[swapIndex];
     if (current === undefined || target === undefined) continue;

@@ -1,4 +1,5 @@
 import { PrismaClient, QuestionType } from '@prisma/client';
+import { domainForCourseDay } from '../src/utils/ccnaDomains';
 
 const prisma = new PrismaClient();
 
@@ -106,6 +107,7 @@ async function seedQuestion(data: {
     create: {
       externalId: data.externalId,
       topicId: topic.id,
+      domain: domainForCourseDay(data.dayNumber),
       questionType: data.questionType,
       questionText: data.questionText,
       explanation: data.explanation,

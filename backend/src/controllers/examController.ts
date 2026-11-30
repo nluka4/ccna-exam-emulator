@@ -1,7 +1,8 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../middleware/asyncHandler';
 import { examService } from '../services/examService';
-import { startExamSchema, submitAnswerSchema, uuidSchema } from '../validators/examValidators';
+import { sendImageFile } from '../utils/sendImage';
+import { attemptImageKindSchema, startExamSchema, submitAnswerSchema, uuidSchema } from '../validators/examValidators';
 
 export const examController = {
   start: asyncHandler(async (req: Request, res: Response) => {
@@ -24,8 +25,14 @@ export const examController = {
     const body = submitAnswerSchema.parse(req.body);
     res.json({
       success: true,
-      data: await examService.submitAnswer(examId, attemptQuestionId, body.selectedOptionLabels),
+      data: await examService.submitAnswer(examId, attemptQuestionId, body),
     });
+  }),
+  image: asyncHandler(async (req: Request, res: Response) => {
+    const examId = uuidSchema.parse(req.params.examId);
+    const attemptQuestionId = uuidSchema.parse(req.params.attemptQuestionId);
+    const kind = attemptImageKindSchema.parse(req.params.kind);
+    sendImageFile(res, await examService.getAttemptImage(examId, attemptQuestionId, kind));
   }),
   finish: asyncHandler(async (req: Request, res: Response) => {
     const id = uuidSchema.parse(req.params.id);

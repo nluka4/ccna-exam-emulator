@@ -1,4 +1,5 @@
 export type AppQuestionType = 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE';
+export type ScoredQuestionType = 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'DRAG_AND_DROP';
 
 export interface SnapshotOption {
   label: string;
@@ -6,31 +7,72 @@ export interface SnapshotOption {
   order: number;
 }
 
-export interface QuestionSnapshot {
-  questionId: string;
-  topicId: string;
-  topicName: string;
-  dayNumber: number;
-  questionText: string;
-  questionType: AppQuestionType;
+export interface DragDropPairDTO {
+  targetId: string;
+  itemId: string;
 }
 
+export interface DragDropDefinitionDTO {
+  mode: 'TARGET' | 'CATEGORY';
+  items: Array<{ id: string; text: string }>;
+  targets: Array<{ id: string; text: string }>;
+}
+
+/**
+ * Immutable copy of a question taken when an attempt starts. Fields added after the
+ * first release are optional so older attempts remain readable.
+ */
+export interface QuestionSnapshot {
+  questionId: string;
+  topicId: string | null;
+  topicName: string | null;
+  dayNumber: number | null;
+  questionText: string;
+  questionType: ScoredQuestionType;
+  externalId?: string | null;
+  domain?: string | null;
+  sourceExam?: string | null;
+  sourceQuestionNumber?: number | null;
+  codeBlock?: string | null;
+  referencesText?: string | null;
+  /** Approved spoiler-free exhibit: the only image an active attempt may show. */
+  exhibitImagePath?: string | null;
+  /** Original screenshots: only served after the attempt is completed. */
+  questionImagePath?: string | null;
+  answerImagePath?: string | null;
+  dragDrop?: DragDropDefinitionDTO | null;
+}
+
+/** Question shape sent WHILE an attempt is in progress. Never contains answers or answer media. */
 export interface ExamQuestionDTO {
   attemptQuestionId: string;
   position: number;
   questionText: string;
-  questionType: AppQuestionType;
-  topicId: string;
-  topicName: string;
-  dayNumber: number;
+  questionType: ScoredQuestionType;
+  topicId: string | null;
+  topicName: string | null;
+  dayNumber: number | null;
+  domain: string | null;
+  domainLabel: string | null;
+  codeBlock: string | null;
+  exhibitUrl: string | null;
   options: Array<{ label: string; text: string }>;
+  dragDrop: DragDropDefinitionDTO | null;
   selectedOptionLabels: string[];
+  dragDropResponse: DragDropPairDTO[];
+  answered: boolean;
+  locked: boolean;
 }
 
 export interface ExamReviewQuestionDTO extends ExamQuestionDTO {
   correctOptionLabels: string[];
+  correctDragDrop: DragDropPairDTO[];
   explanation: string;
+  referencesText: string | null;
   isCorrect: boolean;
+  source: { externalId: string | null; exam: string | null; questionNumber: number | null } | null;
+  questionImageUrl: string | null;
+  answerImageUrl: string | null;
 }
 
 export interface CsvQuestionCandidate {

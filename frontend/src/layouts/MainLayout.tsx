@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 
-const nav = [{ to: '/', label: 'Dashboard' }, { to: '/questions', label: 'Questions' }, { to: '/statistics', label: 'Statistics' }];
+const nav = [{ to: '/', label: 'Dashboard' }, { to: '/mock', label: 'Mock Exam' }, { to: '/questions', label: 'Questions' }, { to: '/import', label: 'Import' }, { to: '/statistics', label: 'Statistics' }];
 
 export function MainLayout() {
   return (

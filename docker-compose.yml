@@ -30,6 +30,9 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-ccna_user}:${POSTGRES_PASSWORD:-change_me_in_dev}@postgres:5432/${POSTGRES_DB:-ccna_exam_simulator}?schema=public
       CORS_ORIGIN: http://localhost:5173
       PASSING_SCORE: ${PASSING_SCORE:-825}
+      APP_DATA_DIR: /data
+    volumes:
+      - app_data:/data
     ports:
       - "4000:4000"
 
@@ -47,3 +50,4 @@ services:
 
 volumes:
   postgres_data:
+  app_data:
