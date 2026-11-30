@@ -64,9 +64,14 @@ export const questionRepository = {
     });
   },
 
+  /** Practice exams only draw scorable choice questions whose answer key is known. */
   findByTopicIds(topicIds: string[]) {
     return prisma.question.findMany({
-      where: { topicId: { in: topicIds } },
+      where: {
+        topicId: { in: topicIds },
+        questionType: { in: ['SINGLE_CHOICE', 'MULTIPLE_CHOICE'] },
+        answerKnown: true,
+      },
       include: includeQuestion,
       orderBy: [{ topic: { order: 'asc' } }, { createdAt: 'asc' }],
     });

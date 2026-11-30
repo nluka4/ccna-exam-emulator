@@ -10,6 +10,24 @@ datasource db {
 enum QuestionType {
   SINGLE_CHOICE
   MULTIPLE_CHOICE
+  DRAG_AND_DROP
+  LAB
+  OTHER
+}
+
+/// CCNA 200-301 v1.1 blueprint domains.
+enum CcnaDomain {
+  NETWORK_FUNDAMENTALS
+  NETWORK_ACCESS
+  IP_CONNECTIVITY
+  IP_SERVICES
+  SECURITY_FUNDAMENTALS
+  AUTOMATION_PROGRAMMABILITY
+}
+
+enum ExamMode {
+  PRACTICE
+  MOCK
 }
 
 enum ExamStatus {
@@ -39,19 +57,48 @@ model Topic {
 
 model Question {
   id          String           @id @default(uuid()) @db.Uuid
-  topicId     String           @db.Uuid
+  /// Jeremy's IT Lab course day. Imported exam questions may have no day.
+  topicId     String?          @db.Uuid
   externalId  String?          @unique
   questionText String
   questionType QuestionType
   explanation String
+  /// CCNA blueprint domain; null means unassigned (excluded from the mock exam).
+  domain      CcnaDomain?
+  /// Source metadata for questions imported from converted exam archives.
+  sourceExam           String?
+  sourceQuestionNumber Int?
+  sourceCategory       String?
+  sourcePages          String?
+  codeBlock            String?
+  referencesText       String?
+  /// Raw option/answer text as imported, kept so corrections can be re-parsed.
+  rawOptions           String?
+  rawCorrectAnswer     String?
+  /// false when the source answer is UNKNOWN; such questions are never scored.
+  answerKnown          Boolean   @default(true)
+  /// Parsed drag-and-drop definition: items, targets, mode and answer key.
+  dragDrop             Json?
+  /// Asset paths relative to the application data directory.
+  questionImagePath    String?
+  answerImagePath      String?
+  exhibitImagePath     String?
+  exhibitApprovedAt    DateTime?
+  exhibitRequired      Boolean   @default(false)
+  /// OCR/conversion review notes: [{ issue, source }].
+  reviewFlags          Json?
+  reviewResolvedAt     DateTime?
+  importBatchId        String?   @db.Uuid
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
-  topic       Topic            @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  topic       Topic?           @relation(fields: [topicId], references: [id], onDelete: Restrict)
   options     QuestionOption[]
   attemptQuestions ExamAttemptQuestion[]
 
   @@index([topicId])
   @@index([questionType])
+  @@index([domain])
+  @@index([sourceExam, sourceQuestionNumber])
 }
 
 model QuestionOption {
@@ -80,11 +127,20 @@ model ExamAttempt {
   passed             Boolean?
   randomizeQuestions Boolean               @default(true)
   randomizeAnswers   Boolean               @default(true)
+  mode               ExamMode              @default(PRACTICE)
+  /// Server-authoritative deadline for timed (mock) attempts.
+  deadlineAt         DateTime?
+  durationMinutes    Int?
+  /// Forward-only mock exams: the only position that may still be answered.
+  currentPosition    Int                   @default(1)
+  domainQuotas       Json?
+  domainResults      Json?
   createdAt          DateTime              @default(now())
   updatedAt          DateTime              @updatedAt
   questions          ExamAttemptQuestion[]
 
   @@index([status, completedAt])
+  @@index([mode, status])
 }
 
 model ExamAttemptQuestion {
@@ -93,6 +149,9 @@ model ExamAttemptQuestion {
   questionId             String?     @db.Uuid
   position               Int
   selectedOptionLabels   Json?
+  /// Drag-and-drop response: [{ targetId, itemId }].
+  response               Json?
+  lockedAt               DateTime?
   isCorrect              Boolean?
   answeredAt             DateTime?
   questionSnapshot       Json
@@ -115,5 +174,8 @@ model ImportBatch {
   invalidRows   Int
   importedCount Int
   status        ImportBatchStatus
+  sourceKind    String            @default("CSV")
+  storagePath   String?
+  details       Json?
   createdAt     DateTime          @default(now())
 }

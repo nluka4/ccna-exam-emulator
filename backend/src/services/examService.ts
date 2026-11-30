@@ -3,7 +3,7 @@ import { examRepository } from '../repositories/examRepository';
 import { topicRepository } from '../repositories/topicRepository';
 import { env } from '../config/env';
 import { AppError, NotFoundError, ValidationError } from '../types/api';
-import { ExamQuestionDTO, ExamReviewQuestionDTO, QuestionSnapshot, SnapshotOption } from '../types/domain';
+import { AppQuestionType, ExamQuestionDTO, ExamReviewQuestionDTO, QuestionSnapshot, SnapshotOption } from '../types/domain';
 import { calculateExamScore, evaluateAnswer } from '../utils/scoring';
 import { optionLabel, shuffle } from '../utils/shuffle';
 
@@ -114,11 +114,11 @@ export const examService = {
         position: index + 1,
         questionSnapshot: {
           questionId: question.id,
-          topicId: question.topic.id,
-          topicName: question.topic.name,
-          dayNumber: question.topic.dayNumber,
+          topicId: question.topic?.id ?? '',
+          topicName: question.topic?.name ?? '',
+          dayNumber: question.topic?.dayNumber ?? 0,
           questionText: question.questionText,
-          questionType: question.questionType,
+          questionType: question.questionType as AppQuestionType,
         } satisfies QuestionSnapshot,
         optionsSnapshot: optionSnapshots.map(({ label, text, order }) => ({ label, text, order })),
         correctAnswersSnapshot: optionSnapshots.filter((option) => option.sourceIsCorrect).map((option) => option.label),

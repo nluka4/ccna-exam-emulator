@@ -10,12 +10,15 @@ function toQuestionDto(question: Awaited<ReturnType<typeof questionRepository.fi
     questionText: question.questionText,
     questionType: question.questionType,
     explanation: question.explanation,
-    topic: {
-      id: question.topic.id,
-      dayNumber: question.topic.dayNumber,
-      name: question.topic.name,
-      slug: question.topic.slug,
-    },
+    domain: question.domain,
+    topic: question.topic
+      ? {
+        id: question.topic.id,
+        dayNumber: question.topic.dayNumber,
+        name: question.topic.name,
+        slug: question.topic.slug,
+      }
+      : null,
     options: question.options.map((option) => ({
       id: option.id,
       label: option.label,

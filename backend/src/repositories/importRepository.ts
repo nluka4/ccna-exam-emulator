@@ -1,6 +1,7 @@
 import { ImportBatchStatus, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { CsvQuestionCandidate } from '../types/domain';
+import { domainForCourseDay } from '../utils/ccnaDomains';
 
 function slugify(value: string): string {
   const normalized = value
@@ -45,6 +46,7 @@ export const importRepository = {
         await tx.question.create({
           data: {
             topicId: topic.id,
+            domain: domainForCourseDay(candidate.dayNumber),
             externalId: candidate.externalId ?? null,
             questionText: candidate.questionText,
             questionType: candidate.questionType,
