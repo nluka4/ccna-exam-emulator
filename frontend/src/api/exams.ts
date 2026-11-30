@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { ExamAttempt, ExamHistoryItem } from '../types';
+import { AnswerSubmission, ExamAttempt, ExamHistoryItem } from '../types';
 
 export const examsApi = {
   async start(params: {
@@ -23,8 +23,8 @@ export const examsApi = {
     const response = await apiClient.get('/exams/active');
     return response.data.data;
   },
-  async submitAnswer(examId: string, attemptQuestionId: string, selectedOptionLabels: string[]): Promise<ExamQuestionResponse> {
-    const response = await apiClient.put(`/exams/${examId}/answers/${attemptQuestionId}`, { selectedOptionLabels });
+  async submitAnswer(examId: string, attemptQuestionId: string, submission: AnswerSubmission): Promise<ExamQuestionResponse> {
+    const response = await apiClient.put(`/exams/${examId}/answers/${attemptQuestionId}`, submission);
     return response.data.data;
   },
   async finish(id: string): Promise<ExamAttempt> {

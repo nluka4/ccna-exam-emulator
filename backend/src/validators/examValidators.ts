@@ -9,9 +9,18 @@ export const startExamSchema = z.object({
   randomizeAnswers: z.boolean().default(true),
 });
 
+const dragDropPairSchema = z.object({
+  targetId: z.string().trim().min(1).max(16),
+  itemId: z.string().trim().min(1).max(16),
+}).strict();
+
 export const submitAnswerSchema = z.object({
-  selectedOptionLabels: z.array(z.string().trim().min(1).max(8)).max(32),
-});
+  selectedOptionLabels: z.array(z.string().trim().min(1).max(8)).max(32).optional(),
+  dragDropResponse: z.array(dragDropPairSchema).max(400).optional(),
+}).strict();
+
+export const attemptImageKindSchema = z.enum(['exhibit', 'question-image', 'answer-image']);
+export const questionImageKindSchema = z.enum(['question', 'answer', 'exhibit']);
 
 const questionTypeSchema = z.enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'DRAG_AND_DROP', 'LAB', 'OTHER']);
 const domainSchema = z.enum([

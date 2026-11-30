@@ -8,4 +8,5 @@ router.get('/active', examController.active);
 router.get('/:id', examController.getById);
 router.put('/:examId/answers/:attemptQuestionId', examController.submitAnswer);
 router.post('/:id/finish', examController.finish);
+router.get('/:examId/questions/:attemptQuestionId/:kind', examController.image);
 export default router;

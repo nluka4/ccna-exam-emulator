@@ -46,3 +46,20 @@ export const questionsApi = {
     return response.data.data;
   },
 };
+
+export const exhibitApi = {
+  async upload(id: string, file: File): Promise<Question> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await apiClient.post(`/questions/${id}/exhibit`, formData);
+    return response.data.data;
+  },
+  async approveOriginal(id: string): Promise<Question> {
+    const response = await apiClient.post(`/questions/${id}/exhibit`, { useQuestionImage: true });
+    return response.data.data;
+  },
+  async revoke(id: string): Promise<Question> {
+    const response = await apiClient.delete(`/questions/${id}/exhibit`);
+    return response.data.data;
+  },
+};

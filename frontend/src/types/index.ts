@@ -149,28 +149,50 @@ export interface ArchiveCommitResult {
   failed: Array<{ externalId: string | null; sourceFile: string; row: number; reason: string }>;
 }
 
+export type ExamMode = 'PRACTICE' | 'MOCK';
+
 export interface ExamQuestion {
   attemptQuestionId: string;
   position: number;
   questionText: string;
   questionType: QuestionType;
-  topicId: string;
-  topicName: string;
-  dayNumber: number;
+  topicId: string | null;
+  topicName: string | null;
+  dayNumber: number | null;
+  domain: CcnaDomain | null;
+  domainLabel: string | null;
+  codeBlock: string | null;
+  exhibitUrl: string | null;
   options: Array<{ label: string; text: string }>;
+  dragDrop: DragDropDefinition | null;
   selectedOptionLabels: string[];
+  dragDropResponse: DragDropPair[];
+  answered: boolean;
+  locked: boolean;
 }
 
 export interface ExamReviewQuestion extends ExamQuestion {
   correctOptionLabels: string[];
+  correctDragDrop: DragDropPair[];
   explanation: string;
+  referencesText: string | null;
   isCorrect: boolean;
+  source: { externalId: string | null; exam: string | null; questionNumber: number | null } | null;
+  questionImageUrl: string | null;
+  answerImageUrl: string | null;
+}
+
+export interface AnswerSubmission {
+  selectedOptionLabels?: string[];
+  dragDropResponse?: DragDropPair[];
 }
 
 export interface ExamAttempt {
   id: string;
+  mode: ExamMode;
   status: ExamStatus;
   totalQuestions: number;
+  answeredCount: number;
   correctAnswers: number | null;
   missedAnswers: number | null;
   percentage: number | null;
@@ -183,6 +205,7 @@ export interface ExamAttempt {
 
 export interface ExamHistoryItem {
   id: string;
+  mode: ExamMode;
   completedAt: string | null;
   totalQuestions: number;
   correctAnswers: number | null;

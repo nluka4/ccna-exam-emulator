@@ -1,60 +1,35 @@
 import { questionRepository } from '../repositories/questionRepository';
-import { examRepository } from '../repositories/examRepository';
+import { examRepository, StoredAttempt } from '../repositories/examRepository';
 import { topicRepository } from '../repositories/topicRepository';
 import { env } from '../config/env';
+import { resolveAssetPath } from '../config/dataPaths';
 import { AppError, NotFoundError, ValidationError } from '../types/api';
-import { AppQuestionType, ExamQuestionDTO, ExamReviewQuestionDTO, QuestionSnapshot, SnapshotOption } from '../types/domain';
-import { calculateExamScore, evaluateAnswer } from '../utils/scoring';
-import { optionLabel, shuffle } from '../utils/shuffle';
+import { DragDropPairDTO } from '../types/domain';
+import { calculateExamScore } from '../utils/scoring';
+import { shuffle } from '../utils/shuffle';
+import { validateDragDropResponse } from './convertedExam/questionParsing';
+import {
+  buildSnapshot,
+  evaluateAttemptQuestion,
+  isAnswered,
+  readOptions,
+  readSnapshot,
+  toActiveQuestionDto,
+  toReviewQuestionDto,
+} from './exam/attemptSnapshots';
+import { scoringIssues } from './questionEligibility';
+import { toEligibilityInput } from './questionService';
 
-type StoredAttempt = NonNullable<Awaited<ReturnType<typeof examRepository.findById>>>;
-type StoredAttemptQuestion = StoredAttempt['questions'][number];
+export type AttemptImageKind = 'exhibit' | 'question-image' | 'answer-image';
 
-function readSnapshot(value: unknown): QuestionSnapshot {
-  return value as QuestionSnapshot;
-}
-
-function readOptions(value: unknown): SnapshotOption[] {
-  if (!Array.isArray(value)) return [];
-  return (value as unknown as SnapshotOption[]).slice().sort((a, b) => a.order - b.order);
-}
-
-function readStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === 'string');
-}
-
-function toInProgressDto(question: StoredAttemptQuestion): ExamQuestionDTO {
-  const snapshot = readSnapshot(question.questionSnapshot);
-  const options = readOptions(question.optionsSnapshot);
-  return {
-    attemptQuestionId: question.id,
-    position: question.position,
-    questionText: snapshot.questionText,
-    questionType: snapshot.questionType,
-    topicId: snapshot.topicId,
-    topicName: snapshot.topicName,
-    dayNumber: snapshot.dayNumber,
-    options: options.map(({ label, text }) => ({ label, text })),
-    selectedOptionLabels: readStringArray(question.selectedOptionLabels),
-  };
-}
-
-function toReviewDto(question: StoredAttemptQuestion): ExamReviewQuestionDTO {
-  return {
-    ...toInProgressDto(question),
-    correctOptionLabels: readStringArray(question.correctAnswersSnapshot),
-    explanation: question.explanationSnapshot,
-    isCorrect: question.isCorrect === true,
-  };
-}
-
-function toAttemptDto(attempt: StoredAttempt) {
+export function toAttemptDto(attempt: StoredAttempt) {
   const completed = attempt.status === 'COMPLETED';
   return {
     id: attempt.id,
+    mode: attempt.mode,
     status: attempt.status,
     totalQuestions: attempt.totalQuestions,
+    answeredCount: attempt.questions.filter(isAnswered).length,
     correctAnswers: attempt.correctAnswers,
     missedAnswers: attempt.missedAnswers,
     percentage: attempt.percentage,
@@ -62,8 +37,57 @@ function toAttemptDto(attempt: StoredAttempt) {
     passed: attempt.passed,
     startedAt: attempt.startedAt,
     completedAt: attempt.completedAt,
-    questions: attempt.questions.map((question) => completed ? toReviewDto(question) : toInProgressDto(question)),
+    questions: attempt.questions.map((question) => completed ? toReviewQuestionDto(question) : toActiveQuestionDto(question)),
   };
+}
+
+export interface AnswerSubmission {
+  selectedOptionLabels?: string[];
+  dragDropResponse?: DragDropPairDTO[];
+}
+
+/** Validates a submission against the snapshot and returns the normalized values to store. */
+export function normalizeSubmission(question: StoredAttempt['questions'][number], submission: AnswerSubmission) {
+  const snapshot = readSnapshot(question.questionSnapshot);
+  if (snapshot.questionType === 'DRAG_AND_DROP') {
+    if (submission.selectedOptionLabels && submission.selectedOptionLabels.length > 0) {
+      throw new ValidationError('Drag-and-drop questions take dragDropResponse, not selectedOptionLabels');
+    }
+    const pairs = submission.dragDropResponse ?? [];
+    if (!snapshot.dragDrop) throw new ValidationError('This question has no drag-and-drop definition');
+    const problem = validateDragDropResponse(snapshot.dragDrop, pairs);
+    if (problem) throw new ValidationError(`Invalid drag-and-drop response: ${problem}`);
+    return { selectedOptionLabels: [] as string[], response: pairs };
+  }
+
+  if (submission.dragDropResponse && submission.dragDropResponse.length > 0) {
+    throw new ValidationError('Choice questions take selectedOptionLabels, not dragDropResponse');
+  }
+  const normalized = (submission.selectedOptionLabels ?? []).map((label) => label.trim().toUpperCase()).filter(Boolean);
+  if (new Set(normalized).size !== normalized.length) {
+    throw new ValidationError('selectedOptionLabels must not contain duplicates');
+  }
+  const validLabels = new Set(readOptions(question.optionsSnapshot).map((option) => option.label));
+  const invalid = normalized.filter((label) => !validLabels.has(label));
+  if (invalid.length > 0) throw new ValidationError(`Invalid answer option(s): ${invalid.join(', ')}`);
+  if (snapshot.questionType === 'SINGLE_CHOICE' && normalized.length > 1) {
+    throw new ValidationError('SINGLE_CHOICE questions accept at most one selected option');
+  }
+  return { selectedOptionLabels: normalized, response: null };
+}
+
+/** Scores every question and closes the attempt. Safe to call repeatedly. */
+export async function finalizeAttempt(attemptId: string) {
+  const attempt = await examRepository.findById(attemptId);
+  if (!attempt) throw new NotFoundError(`Exam attempt ${attemptId} was not found`);
+  if (attempt.status === 'COMPLETED') return attempt;
+
+  const questionUpdates = attempt.questions.map((question) => ({ id: question.id, isCorrect: evaluateAttemptQuestion(question) }));
+  const correctAnswers = questionUpdates.filter((question) => question.isCorrect).length;
+  const score = calculateExamScore(correctAnswers, attempt.totalQuestions, env.PASSING_SCORE);
+  const completed = await examRepository.completeAttempt(attemptId, { ...score, questionUpdates });
+  if (!completed) throw new NotFoundError(`Exam attempt ${attemptId} was not found`);
+  return completed;
 }
 
 export const examService = {
@@ -84,7 +108,8 @@ export const examService = {
       });
     }
 
-    const availableQuestions = await questionRepository.findByTopicIds(uniqueTopicIds);
+    const availableQuestions = (await questionRepository.findByTopicIds(uniqueTopicIds))
+      .filter((question) => scoringIssues(toEligibilityInput(question)).length === 0);
     const available = availableQuestions.length;
     if (available === 0) {
       throw new ValidationError('The selected topics do not contain any questions', { available: 0 });
@@ -99,34 +124,10 @@ export const examService = {
     }
 
     const source = params.randomizeQuestions ? shuffle(availableQuestions) : [...availableQuestions];
-    const selectedQuestions = source.slice(0, requested);
-    const snapshots = selectedQuestions.map((question, index) => {
-      const orderedOptions = params.randomizeAnswers ? shuffle(question.options) : [...question.options];
-      const optionSnapshots = orderedOptions.map((option, optionIndex) => ({
-        label: optionLabel(optionIndex),
-        text: option.text,
-        order: optionIndex,
-        sourceIsCorrect: option.isCorrect,
-      }));
-
-      return {
-        questionId: question.id,
-        position: index + 1,
-        questionSnapshot: {
-          questionId: question.id,
-          topicId: question.topic?.id ?? '',
-          topicName: question.topic?.name ?? '',
-          dayNumber: question.topic?.dayNumber ?? 0,
-          questionText: question.questionText,
-          questionType: question.questionType as AppQuestionType,
-        } satisfies QuestionSnapshot,
-        optionsSnapshot: optionSnapshots.map(({ label, text, order }) => ({ label, text, order })),
-        correctAnswersSnapshot: optionSnapshots.filter((option) => option.sourceIsCorrect).map((option) => option.label),
-        explanationSnapshot: question.explanation,
-      };
-    });
+    const snapshots = source.slice(0, requested).map((question, index) => buildSnapshot(question, index + 1, params.randomizeAnswers));
 
     const attempt = await examRepository.createAttempt({
+      mode: 'PRACTICE',
       totalQuestions: snapshots.length,
       randomizeQuestions: params.randomizeQuestions,
       randomizeAnswers: params.randomizeAnswers,
@@ -142,7 +143,7 @@ export const examService = {
   },
 
   async getActiveAttempt() {
-    const attempt = await examRepository.findLatestInProgress();
+    const attempt = await examRepository.findLatestInProgress('PRACTICE');
     return attempt ? toAttemptDto(attempt) : null;
   },
 
@@ -150,55 +151,48 @@ export const examService = {
     return examRepository.listCompleted();
   },
 
-  async submitAnswer(attemptId: string, attemptQuestionId: string, selectedOptionLabels: string[]) {
+  async submitAnswer(attemptId: string, attemptQuestionId: string, submission: AnswerSubmission) {
     const attempt = await examRepository.findById(attemptId);
     if (!attempt) throw new NotFoundError(`Exam attempt ${attemptId} was not found`);
+    if (attempt.mode === 'MOCK') {
+      throw new AppError('USE_MOCK_ENDPOINT', 'Mock exam answers are saved through /api/mock-exams', 409);
+    }
     if (attempt.status !== 'IN_PROGRESS') {
       throw new AppError('EXAM_COMPLETED', 'Completed exam attempts cannot be modified', 409);
     }
 
     const question = attempt.questions.find((item) => item.id === attemptQuestionId);
     if (!question) throw new NotFoundError('The requested question does not belong to this exam');
-
-    const normalized = selectedOptionLabels.map((label) => label.trim().toUpperCase()).filter(Boolean);
-    if (new Set(normalized).size !== normalized.length) {
-      throw new ValidationError('selectedOptionLabels must not contain duplicates');
-    }
-
-    const snapshot = readSnapshot(question.questionSnapshot);
-    const validLabels = new Set(readOptions(question.optionsSnapshot).map((option) => option.label));
-    const invalid = normalized.filter((label) => !validLabels.has(label));
-    if (invalid.length > 0) {
-      throw new ValidationError(`Invalid answer option(s): ${invalid.join(', ')}`);
-    }
-    if (snapshot.questionType === 'SINGLE_CHOICE' && normalized.length > 1) {
-      throw new ValidationError('SINGLE_CHOICE questions accept at most one selected option');
-    }
-
-    const updated = await examRepository.updateAnswer(attemptQuestionId, normalized);
-    return toInProgressDto(updated as StoredAttemptQuestion);
+    const normalized = normalizeSubmission(question, submission);
+    const updated = await examRepository.updateAnswer(attemptQuestionId, normalized.selectedOptionLabels, normalized.response);
+    return toActiveQuestionDto(updated);
   },
 
   async finishExam(attemptId: string) {
     const attempt = await examRepository.findById(attemptId);
     if (!attempt) throw new NotFoundError(`Exam attempt ${attemptId} was not found`);
-    if (attempt.status === 'COMPLETED') return toAttemptDto(attempt);
+    if (attempt.mode === 'MOCK') {
+      throw new AppError('USE_MOCK_ENDPOINT', 'Mock exams are submitted through /api/mock-exams', 409);
+    }
+    return toAttemptDto(await finalizeAttempt(attemptId));
+  },
 
-    const questionUpdates = attempt.questions.map((question) => ({
-      id: question.id,
-      isCorrect: evaluateAnswer(
-        readStringArray(question.selectedOptionLabels),
-        readStringArray(question.correctAnswersSnapshot),
-      ),
-    }));
-    const correctAnswers = questionUpdates.filter((question) => question.isCorrect).length;
-    const score = calculateExamScore(correctAnswers, attempt.totalQuestions, env.PASSING_SCORE);
-
-    const completed = await examRepository.completeAttempt(attemptId, {
-      ...score,
-      questionUpdates,
-    });
-    if (!completed) throw new NotFoundError(`Exam attempt ${attemptId} was not found`);
-    return toAttemptDto(completed);
+  /**
+   * Resolves an image for an attempt question. Approved exhibits are always available;
+   * original question screenshots and answer images only after the attempt is completed.
+   */
+  async getAttemptImage(attemptId: string, attemptQuestionId: string, kind: AttemptImageKind) {
+    const attempt = await examRepository.findById(attemptId);
+    if (!attempt) throw new NotFoundError(`Exam attempt ${attemptId} was not found`);
+    const question = attempt.questions.find((item) => item.id === attemptQuestionId);
+    if (!question) throw new NotFoundError('The requested question does not belong to this exam');
+    if (kind !== 'exhibit' && attempt.status !== 'COMPLETED') {
+      throw new AppError('ANSWER_LOCKED', 'Answer material is only available after the exam is completed', 403);
+    }
+    const snapshot = readSnapshot(question.questionSnapshot);
+    const stored = kind === 'exhibit' ? snapshot.exhibitImagePath : kind === 'question-image' ? snapshot.questionImagePath : snapshot.answerImagePath;
+    const absolute = resolveAssetPath(stored ?? null);
+    if (!absolute) throw new NotFoundError('No image is available for this question');
+    return absolute;
   },
 };

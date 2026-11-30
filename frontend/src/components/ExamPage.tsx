@@ -64,7 +64,7 @@ export function ExamPage() {
 
     setSaving(true);
     try {
-      await examsApi.submitAnswer(examId, current.attemptQuestionId, nextLabels);
+      await examsApi.submitAnswer(examId, current.attemptQuestionId, { selectedOptionLabels: nextLabels });
     } catch {
       // Non-fatal: local state still reflects the selection; user can retry navigation
     } finally {

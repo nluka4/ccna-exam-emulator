@@ -1,54 +1,63 @@
-import { Prisma } from '@prisma/client';
+import { ExamMode, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
+import { AttemptQuestionCreateData } from '../services/exam/attemptSnapshots';
 
-export interface AttemptQuestionCreateData {
-  questionId: string;
-  position: number;
-  questionSnapshot: unknown;
-  optionsSnapshot: unknown;
-  correctAnswersSnapshot: unknown;
-  explanationSnapshot: string;
-}
+const withQuestions = { questions: { orderBy: { position: 'asc' } } } satisfies Prisma.ExamAttemptInclude;
+
+export type StoredAttempt = Prisma.ExamAttemptGetPayload<{ include: typeof withQuestions }>;
 
 export const examRepository = {
   createAttempt(data: {
+    mode: ExamMode;
     totalQuestions: number;
     randomizeQuestions: boolean;
     randomizeAnswers: boolean;
+    deadlineAt?: Date | null;
+    durationMinutes?: number | null;
+    domainQuotas?: unknown;
     questions: AttemptQuestionCreateData[];
   }) {
     return prisma.examAttempt.create({
       data: {
+        mode: data.mode,
         totalQuestions: data.totalQuestions,
         randomizeQuestions: data.randomizeQuestions,
         randomizeAnswers: data.randomizeAnswers,
+        deadlineAt: data.deadlineAt ?? null,
+        durationMinutes: data.durationMinutes ?? null,
+        domainQuotas: data.domainQuotas === undefined ? Prisma.JsonNull : (data.domainQuotas as Prisma.InputJsonValue),
         questions: {
           create: data.questions.map((question) => ({
             questionId: question.questionId,
             position: question.position,
-            questionSnapshot: question.questionSnapshot as Prisma.InputJsonValue,
-            optionsSnapshot: question.optionsSnapshot as Prisma.InputJsonValue,
-            correctAnswersSnapshot: question.correctAnswersSnapshot as Prisma.InputJsonValue,
+            questionSnapshot: question.questionSnapshot as unknown as Prisma.InputJsonValue,
+            optionsSnapshot: question.optionsSnapshot as unknown as Prisma.InputJsonValue,
+            correctAnswersSnapshot: question.correctAnswersSnapshot as unknown as Prisma.InputJsonValue,
             explanationSnapshot: question.explanationSnapshot,
           })),
         },
       },
-      include: { questions: { orderBy: { position: 'asc' } } },
+      include: withQuestions,
     });
   },
 
   findById(id: string) {
-    return prisma.examAttempt.findUnique({
-      where: { id },
-      include: { questions: { orderBy: { position: 'asc' } } },
+    return prisma.examAttempt.findUnique({ where: { id }, include: withQuestions });
+  },
+
+  findLatestInProgress(mode?: ExamMode) {
+    return prisma.examAttempt.findFirst({
+      where: { status: 'IN_PROGRESS', ...(mode ? { mode } : {}) },
+      orderBy: { startedAt: 'desc' },
+      include: withQuestions,
     });
   },
 
-  findLatestInProgress() {
-    return prisma.examAttempt.findFirst({
-      where: { status: 'IN_PROGRESS' },
-      orderBy: { startedAt: 'desc' },
-      include: { questions: { orderBy: { position: 'asc' } } },
+  /** In-progress timed attempts whose server deadline has passed. */
+  findExpiredInProgress(now: Date) {
+    return prisma.examAttempt.findMany({
+      where: { status: 'IN_PROGRESS', deadlineAt: { lte: now } },
+      select: { id: true },
     });
   },
 
@@ -58,6 +67,7 @@ export const examRepository = {
       orderBy: { completedAt: 'desc' },
       select: {
         id: true,
+        mode: true,
         completedAt: true,
         totalQuestions: true,
         correctAnswers: true,
@@ -69,16 +79,22 @@ export const examRepository = {
     });
   },
 
-  updateAnswer(attemptQuestionId: string, selectedOptionLabels: string[]) {
+  updateAnswer(attemptQuestionId: string, selectedOptionLabels: string[], response: unknown) {
+    const answered = selectedOptionLabels.length > 0 || (Array.isArray(response) && response.length > 0);
     return prisma.examAttemptQuestion.update({
       where: { id: attemptQuestionId },
       data: {
         selectedOptionLabels: selectedOptionLabels as Prisma.InputJsonValue,
-        answeredAt: selectedOptionLabels.length > 0 ? new Date() : null,
+        response: response === null ? Prisma.JsonNull : (response as Prisma.InputJsonValue),
+        answeredAt: answered ? new Date() : null,
       },
     });
   },
 
+  /**
+   * Completes an attempt exactly once. The status flip is a conditional update, so a
+   * concurrent or repeated finalization (timer expiry + manual submit) is harmless.
+   */
   completeAttempt(
     attemptId: string,
     result: {
@@ -88,29 +104,12 @@ export const examRepository = {
       score: number;
       passed: boolean;
       questionUpdates: Array<{ id: string; isCorrect: boolean }>;
+      domainResults?: unknown;
     },
   ) {
     return prisma.$transaction(async (tx) => {
-      const current = await tx.examAttempt.findUnique({ where: { id: attemptId } });
-      if (!current) return null;
-      if (current.status === 'COMPLETED') {
-        return tx.examAttempt.findUnique({
-          where: { id: attemptId },
-          include: { questions: { orderBy: { position: 'asc' } } },
-        });
-      }
-
-      await Promise.all(
-        result.questionUpdates.map((item) =>
-          tx.examAttemptQuestion.update({
-            where: { id: item.id },
-            data: { isCorrect: item.isCorrect },
-          }),
-        ),
-      );
-
-      return tx.examAttempt.update({
-        where: { id: attemptId },
+      const flipped = await tx.examAttempt.updateMany({
+        where: { id: attemptId, status: 'IN_PROGRESS' },
         data: {
           status: 'COMPLETED',
           completedAt: new Date(),
@@ -119,9 +118,18 @@ export const examRepository = {
           percentage: result.percentage,
           score: result.score,
           passed: result.passed,
+          ...(result.domainResults !== undefined ? { domainResults: result.domainResults as Prisma.InputJsonValue } : {}),
         },
-        include: { questions: { orderBy: { position: 'asc' } } },
       });
-    });
+      if (flipped.count === 1) {
+        for (const item of result.questionUpdates) {
+          await tx.examAttemptQuestion.update({
+            where: { id: item.id },
+            data: { isCorrect: item.isCorrect, lockedAt: new Date() },
+          });
+        }
+      }
+      return tx.examAttempt.findUnique({ where: { id: attemptId }, include: withQuestions });
+    }, { timeout: 30_000 });
   },
 };

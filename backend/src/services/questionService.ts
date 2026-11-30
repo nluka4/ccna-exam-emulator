@@ -1,4 +1,8 @@
+import fs from 'fs';
+import path from 'path';
 import { CcnaDomain, Prisma, QuestionType } from '@prisma/client';
+import { dataPaths, resolveAssetPath } from '../config/dataPaths';
+import { sniffImageExtension } from '../utils/sendImage';
 import { questionRepository, QuestionListFilters, QuestionWithRelations } from '../repositories/questionRepository';
 import { topicRepository } from '../repositories/topicRepository';
 import { AppError, NotFoundError, ValidationError } from '../types/api';
@@ -125,7 +129,61 @@ export interface QuestionUpdateInput {
   reviewResolved?: boolean;
 }
 
+export type QuestionImageKind = 'question' | 'answer' | 'exhibit';
+
 export const questionService = {
+  /**
+   * Original screenshots can show the solved answer, so they are refused while the
+   * question is part of an exam in progress. Approved exhibits are spoiler-free.
+   */
+  async getQuestionImage(id: string, kind: QuestionImageKind) {
+    const question = await questionRepository.findById(id);
+    if (!question) throw new NotFoundError(`Question ${id} was not found`);
+    if (kind !== 'exhibit') {
+      const locked = await questionRepository.findIdsInActiveAttempts([id]);
+      if (locked.has(id)) throw new AppError('ANSWER_LOCKED', 'This question is part of an exam in progress; its images are hidden until the exam ends', 403);
+    }
+    const stored = kind === 'question' ? question.questionImagePath : kind === 'answer' ? question.answerImagePath : question.exhibitImagePath;
+    const absolute = resolveAssetPath(stored);
+    if (!absolute) throw new NotFoundError('No image is stored for this question');
+    return absolute;
+  },
+
+  /**
+   * Approves a spoiler-free exhibit: either an uploaded image (for example a crop of the
+   * topology) or, after inspection, the original question screenshot itself.
+   */
+  async approveExhibit(id: string, input: { file?: Buffer; useQuestionImage?: boolean }) {
+    const question = await questionRepository.findById(id);
+    if (!question) throw new NotFoundError(`Question ${id} was not found`);
+    let exhibitPath: string;
+    if (input.file) {
+      const extension = sniffImageExtension(input.file);
+      if (!extension) throw new ValidationError('The exhibit must be a PNG, JPEG, GIF or WebP image');
+      exhibitPath = `exhibits/${question.id}-${Date.now()}${extension}`;
+      const absolute = resolveAssetPath(exhibitPath);
+      if (!absolute) throw new AppError('INVALID_ASSET_PATH', 'Could not store the exhibit', 500);
+      fs.mkdirSync(path.join(dataPaths.assets(), 'exhibits'), { recursive: true });
+      fs.writeFileSync(absolute, input.file, { flag: 'wx' });
+    } else if (input.useQuestionImage) {
+      if (!question.questionImagePath) throw new ValidationError('This question has no original image to approve');
+      exhibitPath = question.questionImagePath;
+    } else {
+      throw new ValidationError('Upload an exhibit image or set useQuestionImage to true');
+    }
+    const updated = await questionRepository.update(id, { exhibitImagePath: exhibitPath, exhibitApprovedAt: new Date() });
+    const locked = await questionRepository.findIdsInActiveAttempts([id]);
+    return toQuestionDto(updated, locked.has(id));
+  },
+
+  async revokeExhibit(id: string) {
+    const question = await questionRepository.findById(id);
+    if (!question) throw new NotFoundError(`Question ${id} was not found`);
+    const updated = await questionRepository.update(id, { exhibitApprovedAt: null });
+    const locked = await questionRepository.findIdsInActiveAttempts([id]);
+    return toQuestionDto(updated, locked.has(id));
+  },
+
   async listQuestions(filters: QuestionListFilters & { mockEligible?: boolean; ineligibleReason?: string }) {
     const { mockEligible, ineligibleReason, ...repositoryFilters } = filters;
     const questions = await questionRepository.findAll(repositoryFilters);

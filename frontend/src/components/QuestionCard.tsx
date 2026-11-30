@@ -3,6 +3,7 @@ import { Question } from '../types';
 import { domainLabel, QUESTION_TYPE_LABELS } from '../utils/ccna';
 import { CodeBlock, RichText } from './CodeBlock';
 import { QuestionEditor } from './QuestionEditor';
+import { QuestionImages } from './QuestionImages';
 
 export function QuestionCard({ question, number, onUpdated }: { question: Question; number: number; onUpdated?: (question: Question) => void }) {
   const [editing, setEditing] = useState(false);
@@ -48,6 +49,7 @@ export function QuestionCard({ question, number, onUpdated }: { question: Questi
 
       {question.explanation && <div className="mt-4 rounded-xl border border-ink-700 bg-ink-900/40 p-4 text-sm leading-6"><span className="font-semibold text-slate-300">Explanation: </span><RichText text={question.explanation} className="inline text-slate-400" /></div>}
       {question.referencesText && <p className="mt-2 text-xs text-slate-500"><span className="font-semibold">References:</span> {question.referencesText}</p>}
+      <QuestionImages question={question} onUpdated={onUpdated} />
       {editing && onUpdated && <QuestionEditor question={question} onSaved={(updated) => { onUpdated(updated); }} />}
     </div>
   );
