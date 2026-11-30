@@ -29,8 +29,8 @@ describe('choice option parsing', () => {
   });
 
   it('drops the underscore the PDF reader left where a radio button was', () => {
-    const result = parseChoiceOptions('A. _ the IGRP route || B. ._ the issuing of show commands || C. Default_GW and WWW_server');
-    expect(result.options.map((option) => option.text)).toEqual(['the IGRP route', 'the issuing of show commands', 'Default_GW and WWW_server']);
+    const result = parseChoiceOptions('A. _ the IGRP route || B. ._ the issuing of show commands || C. Default_GW and WWW_server || D. . only the active router || E. .1Q trunk');
+    expect(result.options.map((option) => option.text)).toEqual(['the IGRP route', 'the issuing of show commands', 'Default_GW and WWW_server', 'only the active router', '.1Q trunk']);
   });
 
   it('reports duplicate and non-consecutive labels', () => {
