@@ -8,6 +8,7 @@ import questionRoutes from './routes/questionRoutes';
 import importRoutes from './routes/importRoutes';
 import examRoutes from './routes/examRoutes';
 import statisticsRoutes from './routes/statisticsRoutes';
+import mockExamRoutes from './routes/mockExamRoutes';
 
 export function createApp() {
   const app = express();
@@ -23,6 +24,7 @@ export function createApp() {
   app.use('/api/import', importRoutes);
   app.use('/api/exams', examRoutes);
   app.use('/api/statistics', statisticsRoutes);
+  app.use('/api/mock-exams', mockExamRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
