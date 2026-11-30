@@ -15,7 +15,7 @@ const envSchema = z.object({
   APP_DATA_DIR: z.string().min(1).default(defaultDataDir()),
   MAX_ARCHIVE_UPLOAD_MB: z.coerce.number().int().positive().max(4096).default(1024),
   MOCK_EXAM_MINUTES: z.coerce.number().int().positive().max(600).default(120),
-  MOCK_EXAM_DEFAULT_QUESTIONS: z.coerce.number().int().positive().max(500).default(100),
+  MOCK_EXAM_DEFAULT_QUESTIONS: z.coerce.number().int().positive().max(500).default(75),
 });
 
 function defaultDataDir(): string {

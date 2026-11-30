@@ -220,7 +220,7 @@ Practice exams draw only scorable choice questions from the selected course days
 | Security Fundamentals | 15% |
 | Automation and Programmability | 10% |
 
-- 100 questions by default (`MOCK_EXAM_DEFAULT_QUESTIONS`); a smaller count can be chosen. Quotas use largest-remainder rounding with a stable tie-break (remainder, then weight, then blueprint order).
+- 75 questions by default (`MOCK_EXAM_DEFAULT_QUESTIONS`), close to the length of the real exam; another count can be chosen. Quotas use largest-remainder rounding with a stable tie-break (remainder, then weight, then blueprint order).
 - The setup page shows required vs eligible questions per domain. If the bank is short it lists the deficits and the largest feasible count, which you can choose explicitly. Quotas and eligibility are enforced on the server.
 - Questions are drawn randomly without replacement and shuffled; answer options are shuffled only when no option refers to another ("All of the above", "Both A and C").
 - Excluded from the mock: labs/other items, unknown answers, unparseable options or invalid keys, unvalidated drag-and-drop mappings, questions without a domain, pending OCR reviews that affect choices/text, and exhibit-dependent questions without an approved spoiler-free exhibit. Original screenshots are never shown during the mock.

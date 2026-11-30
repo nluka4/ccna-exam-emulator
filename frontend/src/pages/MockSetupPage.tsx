@@ -10,13 +10,14 @@ import { Card } from '../components/Card';
 import { ErrorMessage } from '../components/ErrorMessage';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 
-const PRESETS = [100, 50, 25, 10];
+const DEFAULT_COUNT = 75;
+const PRESETS = [75, 100, 50, 25];
 
 export function MockSetupPage() {
   const navigate = useNavigate();
   const active = useAsync(() => mockExamsApi.active(), []);
-  const [count, setCount] = useState(100);
-  const [input, setInput] = useState('100');
+  const [count, setCount] = useState(DEFAULT_COUNT);
+  const [input, setInput] = useState(String(DEFAULT_COUNT));
   const [availability, setAvailability] = useState<MockAvailability | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +70,7 @@ export function MockSetupPage() {
       <Card className="p-6">
         <h2 className="font-bold text-white">Number of questions</h2>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          {PRESETS.map((preset) => <button key={preset} type="button" onClick={() => choose(preset)} className={`rounded-lg border px-3 py-2 text-sm font-semibold ${count === preset ? 'border-brand-400 bg-brand-500/15 text-brand-300' : 'border-ink-600 bg-ink-900/40 text-slate-400 hover:border-ink-500'}`}>{preset}{preset === 100 ? ' (default)' : ''}</button>)}
+          {PRESETS.map((preset) => <button key={preset} type="button" onClick={() => choose(preset)} className={`rounded-lg border px-3 py-2 text-sm font-semibold ${count === preset ? 'border-brand-400 bg-brand-500/15 text-brand-300' : 'border-ink-600 bg-ink-900/40 text-slate-400 hover:border-ink-500'}`}>{preset}{preset === (availability?.defaultQuestionCount ?? DEFAULT_COUNT) ? ' (default)' : ''}</button>)}
           <label className="ml-2 flex items-center gap-2 text-sm text-slate-400">Custom<input type="number" min={1} max={availability?.maxQuestionCount ?? 500} value={input} onChange={(event) => setInput(event.target.value)} onBlur={() => choose(Number(input) || 1)} onKeyDown={(event) => { if (event.key === 'Enter') choose(Number(input) || 1); }} className="w-24 rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-white" /></label>
         </div>
         <ul className="mt-4 grid gap-1 text-xs text-slate-500 sm:grid-cols-2">

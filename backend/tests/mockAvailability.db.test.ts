@@ -24,7 +24,7 @@ describe.skipIf(!hasTestDatabase)('mock exam availability (database)', () => {
     const response = await request(app).get('/api/mock-exams/availability').query({ questionCount: 100 });
     expect(response.status).toBe(200);
     const data = response.body.data;
-    expect(data).toMatchObject({ requestedCount: 100, feasible: false, durationMinutes: 120, defaultQuestionCount: 100 });
+    expect(data).toMatchObject({ requestedCount: 100, feasible: false, durationMinutes: 120, defaultQuestionCount: 75 });
     const byDomain = Object.fromEntries(data.domains.map((domain: { domain: string; eligible: number }) => [domain.domain, domain.eligible]));
     // Imported: a-q02 + b-q02 (NF), a-q05 (SF), b-q01 (IPS), b-q04 (AUTO); course: VLAN question (NA).
     // a-q03 (IPC) is blocked by a pending OCR review; labs, UNKNOWN and unvalidated items never count.
