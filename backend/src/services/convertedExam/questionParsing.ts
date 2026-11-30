@@ -91,7 +91,8 @@ export function parseChoiceOptions(raw: string): ChoiceParseResult {
       return;
     }
     seen.add(label);
-    options.push({ label, text: decodeLiteralLineBreaks(match[2].trim()) });
+    // "_ text" / "._ text": the PDF reader turned the radio button into an underscore.
+    options.push({ label, text: decodeLiteralLineBreaks(match[2].trim()).replace(/^\.?_+\s+/, '') });
   });
 
   const expected = options.map((_, index) => String.fromCharCode(65 + index));

@@ -28,6 +28,11 @@ describe('choice option parsing', () => {
     expect(result.issues.join(' ')).toContain('fewer than two');
   });
 
+  it('drops the underscore the PDF reader left where a radio button was', () => {
+    const result = parseChoiceOptions('A. _ the IGRP route || B. ._ the issuing of show commands || C. Default_GW and WWW_server');
+    expect(result.options.map((option) => option.text)).toEqual(['the IGRP route', 'the issuing of show commands', 'Default_GW and WWW_server']);
+  });
+
   it('reports duplicate and non-consecutive labels', () => {
     expect(parseChoiceOptions('A. x || A. y').issues.join(' ')).toContain('more than once');
     expect(parseChoiceOptions('A. x || C. y').issues.join(' ')).toContain('not consecutive');
