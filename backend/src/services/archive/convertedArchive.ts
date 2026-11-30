@@ -336,6 +336,7 @@ export function parseConvertedArchive(files: string[], readText: (relativePath: 
         exhibitRequired: candidate.exhibitRequired,
         exhibitApprovedAt: null,
         exhibitImagePath: null,
+        questionImagePath: questionImage.ref?.assetPath ?? null,
         reviewFlags,
         reviewResolvedAt: null,
       });

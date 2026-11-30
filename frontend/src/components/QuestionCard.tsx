@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Question } from '../types';
-import { domainLabel, QUESTION_TYPE_LABELS } from '../utils/ccna';
-import { CodeBlock, RichText } from './CodeBlock';
+import { assetUrl, domainLabel, QUESTION_TYPE_LABELS } from '../utils/ccna';
+import { RichText } from './CodeBlock';
 import { QuestionEditor } from './QuestionEditor';
 import { QuestionImages } from './QuestionImages';
+import { QuestionPicture } from './QuestionPicture';
 
 export function QuestionCard({ question, number, onUpdated }: { question: Question; number: number; onUpdated?: (question: Question) => void }) {
   const [editing, setEditing] = useState(false);
@@ -27,8 +28,7 @@ export function QuestionCard({ question, number, onUpdated }: { question: Questi
       {question.reviewResolvedAt && question.reviewFlags.length > 0 && <p className="mb-3 text-[11px] text-slate-500">OCR review marked resolved.</p>}
       {!question.mockEligible && question.ineligibleReasons.length > 0 && <ul className="mb-3 space-y-1 text-xs text-slate-400">{question.ineligibleReasons.map((reason) => <li key={reason.code}>• {reason.message}</li>)}</ul>}
 
-      <RichText text={question.questionText || '(no question text)'} className="text-base leading-7 text-slate-100" />
-      <CodeBlock code={question.codeBlock} className="mt-3" />
+      <QuestionPicture src={assetUrl(question.images.picture)} questionText={question.questionText || '(no question text)'} codeBlock={question.codeBlock} textClassName="text-base leading-7 text-slate-100" />
 
       {question.questionType === 'LAB' && question.rawOptions && <div className="mt-4"><h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Tasks</h4><RichText text={question.rawOptions.replace(/\\n/g, '\n')} className="mt-1 text-sm leading-6 text-slate-300" /></div>}
 

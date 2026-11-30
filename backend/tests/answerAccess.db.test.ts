@@ -52,6 +52,12 @@ describe.skipIf(!hasTestDatabase)('question rendering, drag-and-drop scoring and
     const first = await questionAt(1);
     expect((await request(app).get(`/api/exams/${attemptId}/questions/${first.attemptQuestionId}/answer-image`)).status).toBe(403);
     expect((await request(app).get(`/api/exams/${attemptId}/questions/${first.attemptQuestionId}/question-image`)).status).toBe(403);
+    // The cleaned picture (no header, no answer choices) is part of the question itself.
+    expect(first.pictureUrl).toMatch(/\/picture$/);
+    const picture = await request(app).get(first.pictureUrl);
+    expect(picture.status).toBe(200);
+    expect(picture.headers['content-type']).toBe('image/png');
+    expect((await request(app).get(`/api/questions/${ids['exam-a-q02']}/images/picture`)).status).toBe(200);
     // The bank also hides the answer and images of questions in a running exam.
     expect((await request(app).get(`/api/questions/${ids['exam-a-q02']}/images/answer`)).status).toBe(403);
     expect((await request(app).get(`/api/questions/${ids['exam-a-q02']}/images/question`)).status).toBe(403);
@@ -117,8 +123,13 @@ describe.skipIf(!hasTestDatabase)('question rendering, drag-and-drop scoring and
     const image = await request(app).get(`/api/questions/${q6}/images/exhibit`);
     expect(image.body.toString()).toContain('#exhibit');
     const revoked = await request(app).delete(`/api/questions/${q6}/exhibit`);
-    expect(revoked.body.data.ineligibleReasons.map((reason: { code: string }) => reason.code)).toContain('EXHIBIT_NOT_APPROVED');
+    // The question has its own picture, which exams show without header and choices.
+    expect(revoked.body.data.ineligibleReasons.map((reason: { code: string }) => reason.code)).not.toContain('EXHIBIT_NOT_APPROVED');
+    expect(revoked.body.data.images.picture).toMatch(/images\/picture$/);
     const original = await request(app).post(`/api/questions/${q6}/exhibit`).send({ useQuestionImage: true });
+    expect(original.status).toBe(200);
     expect(original.body.data.images.exhibit).toMatch(/images\/exhibit$/);
+    // The approved "original" is the cleaned copy, never the page with its header.
+    expect((await request(app).get(`/api/questions/${q6}/images/exhibit`)).body.toString()).not.toContain('#A-q06_question.png');
   });
 });

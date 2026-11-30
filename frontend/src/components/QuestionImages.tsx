@@ -40,8 +40,8 @@ export function QuestionImages({ question, onUpdated }: { question: Question; on
         {questionImage && <Figure src={questionImage} label="Original question image (may highlight the answer)" />}
         {answerImage && <Figure src={answerImage} label="Answer image" />}
         <div className="rounded-lg border border-ink-600 p-3">
-          <p className="text-sm font-semibold text-slate-200">Mock exam exhibit</p>
-          <p className="mt-1 text-xs text-slate-500">The scored mock never shows the original screenshots. If this question needs a picture (topology, output), approve a spoiler-free exhibit: upload a cropped image, or approve the original only if it shows no answer.</p>
+          <p className="text-sm font-semibold text-slate-200">Extra exhibit (optional)</p>
+          <p className="mt-1 text-xs text-slate-500">Exams show this question's picture automatically, without its title line and answer choices, so the answer is never visible. Only questions without a picture need an exhibit here: upload one that does not show the answer.</p>
           {exhibit && <div className="mt-3"><Figure src={exhibit} label={approved ? 'Approved exhibit' : 'Exhibit (approval revoked)'} /></div>}
           {onUpdated && !question.lockedByActiveAttempt && <div className="mt-3 flex flex-wrap items-center gap-2">
             <label className="inline-flex cursor-pointer items-center rounded-lg border border-ink-500 bg-ink-700 px-3 py-2 text-xs font-semibold text-slate-100 hover:bg-ink-600">Upload spoiler-free exhibit<input type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="hidden" disabled={busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void run(() => exhibitApi.upload(question.id, file)); }} /></label>

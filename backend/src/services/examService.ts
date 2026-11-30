@@ -3,6 +3,7 @@ import { examRepository, StoredAttempt } from '../repositories/examRepository';
 import { topicRepository } from '../repositories/topicRepository';
 import { env } from '../config/env';
 import { resolveAssetPath } from '../config/dataPaths';
+import { ensureCleanPicture } from './pictures/questionPicture';
 import { AppError, NotFoundError, ValidationError } from '../types/api';
 import { DragDropPairDTO } from '../types/domain';
 import { CCNA_DOMAIN_LABELS, CCNA_DOMAINS, isCcnaDomain } from '../utils/ccnaDomains';
@@ -21,7 +22,7 @@ import {
 import { scoringIssues } from './questionEligibility';
 import { toEligibilityInput } from './questionService';
 
-export type AttemptImageKind = 'exhibit' | 'question-image' | 'answer-image';
+export type AttemptImageKind = 'exhibit' | 'picture' | 'question-image' | 'answer-image';
 
 export interface DomainResult {
   domain: string;
@@ -234,22 +235,24 @@ export const examService = {
   },
 
   /**
-   * Resolves an image for an attempt question. Approved exhibits are always available;
-   * original question screenshots and answer images only after the attempt is completed.
+   * Resolves an image for an attempt question. Approved exhibits and the question picture
+   * (header and answer choices removed) are available during the exam; the untouched
+   * original page, which can highlight the answer, and the answer picture only afterwards.
    */
   async getAttemptImage(attemptId: string, attemptQuestionId: string, kind: AttemptImageKind) {
     const attempt = await loadAttemptWithExpiry(attemptId);
     const question = attempt.questions.find((item) => item.id === attemptQuestionId);
     if (!question) throw new NotFoundError('The requested question does not belong to this exam');
-    if (kind !== 'exhibit' && attempt.status !== 'COMPLETED') {
+    if (kind !== 'exhibit' && kind !== 'picture' && attempt.status !== 'COMPLETED') {
       throw new AppError('ANSWER_LOCKED', 'Answer material is only available after the exam is completed', 403);
     }
     if (attempt.status !== 'COMPLETED' && attempt.mode === 'MOCK' && question.position > attempt.currentPosition) {
       throw new AppError('QUESTION_NOT_REACHED', 'This question has not been reached yet', 403);
     }
     const snapshot = readSnapshot(question.questionSnapshot);
-    const stored = kind === 'exhibit' ? snapshot.exhibitImagePath : kind === 'question-image' ? snapshot.questionImagePath : snapshot.answerImagePath;
-    const absolute = resolveAssetPath(stored ?? null);
+    const absolute = kind === 'picture'
+      ? ensureCleanPicture(snapshot.questionImagePath)
+      : resolveAssetPath(kind === 'exhibit' ? snapshot.exhibitImagePath : kind === 'question-image' ? snapshot.questionImagePath : snapshot.answerImagePath);
     if (!absolute) throw new NotFoundError('No image is available for this question');
     return absolute;
   },

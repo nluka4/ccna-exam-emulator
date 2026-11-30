@@ -39,6 +39,7 @@ export interface EligibilityInput {
   exhibitRequired: boolean;
   exhibitApprovedAt: Date | string | null;
   exhibitImagePath: string | null;
+  questionImagePath?: string | null;
   reviewFlags: unknown;
   reviewResolvedAt: Date | string | null;
 }
@@ -129,8 +130,10 @@ export function scoringIssues(question: EligibilityInput): IneligibilityReason[]
 export function mockIneligibility(question: EligibilityInput): IneligibilityReason[] {
   const reasons = scoringIssues(question);
   if (!question.domain) reasons.push({ code: 'NO_DOMAIN', message: 'No CCNA blueprint domain is assigned' });
-  if (question.exhibitRequired && !(question.exhibitApprovedAt && question.exhibitImagePath)) {
-    reasons.push({ code: 'EXHIBIT_NOT_APPROVED', message: 'Exhibit-dependent question needs an approved spoiler-free exhibit' });
+  // Exams show the question picture without its spoiler header, so only a question with
+  // neither a picture nor an approved exhibit is missing its topology or output.
+  if (question.exhibitRequired && !question.questionImagePath && !(question.exhibitApprovedAt && question.exhibitImagePath)) {
+    reasons.push({ code: 'EXHIBIT_NOT_APPROVED', message: 'Exhibit-dependent question has no picture; upload one that does not show the answer' });
   }
   if (!question.reviewResolvedAt) {
     const blocking = readReviewFlags(question.reviewFlags).filter(isBlockingReviewFlag);

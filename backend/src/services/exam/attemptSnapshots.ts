@@ -127,7 +127,7 @@ export function evaluateAttemptQuestion(question: ExamAttemptQuestion): boolean 
   return evaluateAnswer(readStringArray(question.selectedOptionLabels), readStringArray(question.correctAnswersSnapshot));
 }
 
-function attemptImageUrl(attemptId: string, attemptQuestionId: string, kind: 'exhibit' | 'question-image' | 'answer-image') {
+function attemptImageUrl(attemptId: string, attemptQuestionId: string, kind: 'exhibit' | 'picture' | 'question-image' | 'answer-image') {
   return `/api/exams/${attemptId}/questions/${attemptQuestionId}/${kind}`;
 }
 
@@ -149,6 +149,7 @@ export function toActiveQuestionDto(question: ExamAttemptQuestion, locked = fals
     domainLabel: domain ? CCNA_DOMAIN_LABELS[domain as CcnaDomainKey] ?? domain : null,
     codeBlock: snapshot.codeBlock ?? null,
     exhibitUrl: snapshot.exhibitImagePath ? attemptImageUrl(question.attemptId, question.id, 'exhibit') : null,
+    pictureUrl: snapshot.questionImagePath ? attemptImageUrl(question.attemptId, question.id, 'picture') : null,
     options: readOptions(question.optionsSnapshot).map(({ label, text }) => ({ label, text })),
     dragDrop,
     selectedOptionLabels: readStringArray(question.selectedOptionLabels),

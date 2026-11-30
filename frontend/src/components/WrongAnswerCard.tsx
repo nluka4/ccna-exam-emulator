@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { ExamReviewQuestion } from '../types';
 import { assetUrl } from '../utils/ccna';
-import { CodeBlock, RichText } from './CodeBlock';
+import { RichText } from './CodeBlock';
 import { DragDropReview } from './DragDropInput';
+import { QuestionPicture } from './QuestionPicture';
 
 /** Completed-attempt review of one question, including answer images when available. */
 export function WrongAnswerCard({ question }: { question: ExamReviewQuestion }) {
@@ -12,13 +13,13 @@ export function WrongAnswerCard({ question }: { question: ExamReviewQuestion }) 
   const answerImage = assetUrl(question.answerImageUrl);
   const questionImage = assetUrl(question.questionImageUrl);
   const exhibit = assetUrl(question.exhibitUrl);
+  const picture = assetUrl(question.pictureUrl);
   const context = question.dayNumber ? `Day ${question.dayNumber} — ${question.topicName}` : question.domainLabel ?? '';
   return (
     <div className={`rounded-2xl border p-5 ${question.isCorrect ? 'border-brand-800/50 bg-brand-950/10' : 'border-red-900/70 bg-red-950/20'}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>Question {question.position}{unanswered && <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-300">Unanswered</span>}</span><span>{context}{question.source?.exam && ` · ${question.source.exam} Q${question.source.questionNumber ?? '?'}`}</span></div>
-      <RichText text={question.questionText} className="mt-3 leading-7 text-slate-100" />
-      <CodeBlock code={question.codeBlock} className="mt-3" />
-      {exhibit && <img src={exhibit} alt="Exhibit" className="mt-3 max-h-80 w-auto max-w-full rounded-xl border border-ink-600 bg-white" />}
+      <div className="mt-3"><QuestionPicture src={picture} questionText={question.questionText} codeBlock={question.codeBlock} textClassName="leading-7 text-slate-100" /></div>
+      {exhibit && !picture && <img src={exhibit} alt="Exhibit" className="mt-3 max-h-80 w-auto max-w-full rounded-xl border border-ink-600 bg-white" />}
 
       {question.questionType === 'DRAG_AND_DROP' && question.dragDrop
         ? <div className="mt-4"><DragDropReview definition={question.dragDrop} response={question.dragDropResponse} correct={question.correctDragDrop} /></div>

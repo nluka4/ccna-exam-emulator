@@ -53,7 +53,7 @@ describe.skipIf(!hasTestDatabase)('question bank filters and corrections (databa
     const q6 = await byExternalId('exam-a-q06');
     const domainFix = await request(app).patch(`/api/questions/${q6.id}`).send({ domain: 'IP_CONNECTIVITY' });
     expect(domainFix.body.data.domain).toBe('IP_CONNECTIVITY');
-    expect(domainFix.body.data.ineligibleReasons.map((reason: { code: string }) => reason.code)).toEqual(['EXHIBIT_NOT_APPROVED']);
+    expect(domainFix.body.data.ineligibleReasons.map((reason: { code: string }) => reason.code)).toEqual([]);
 
     const q4 = await byExternalId('exam-a-q04');
     const badKey = await request(app).patch(`/api/questions/${q4.id}`).send({ rawCorrectAnswer: 'C' });

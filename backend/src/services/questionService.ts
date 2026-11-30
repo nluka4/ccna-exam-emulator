@@ -3,6 +3,7 @@ import path from 'path';
 import { CcnaDomain, Prisma, QuestionType } from '@prisma/client';
 import { dataPaths, resolveAssetPath } from '../config/dataPaths';
 import { sniffImageExtension } from '../utils/sendImage';
+import { cleanPicturePath, ensureCleanPicture } from './pictures/questionPicture';
 import { questionRepository, QuestionListFilters, QuestionWithRelations } from '../repositories/questionRepository';
 import { topicRepository } from '../repositories/topicRepository';
 import { AppError, NotFoundError, ValidationError } from '../types/api';
@@ -37,6 +38,7 @@ export function toEligibilityInput(question: QuestionWithRelations): Eligibility
     exhibitRequired: question.exhibitRequired,
     exhibitApprovedAt: question.exhibitApprovedAt,
     exhibitImagePath: question.exhibitImagePath,
+    questionImagePath: question.questionImagePath,
     reviewFlags: question.reviewFlags,
     reviewResolvedAt: question.reviewResolvedAt,
   };
@@ -46,8 +48,8 @@ export function mockReasonsFor(question: QuestionWithRelations): IneligibilityRe
   return mockIneligibility(toEligibilityInput(question));
 }
 
-function imageUrl(question: QuestionWithRelations, kind: 'question' | 'answer' | 'exhibit'): string | null {
-  const stored = kind === 'question' ? question.questionImagePath : kind === 'answer' ? question.answerImagePath : question.exhibitImagePath;
+function imageUrl(question: QuestionWithRelations, kind: QuestionImageKind): string | null {
+  const stored = kind === 'question' || kind === 'picture' ? question.questionImagePath : kind === 'answer' ? question.answerImagePath : question.exhibitImagePath;
   return stored ? `/api/questions/${question.id}/images/${kind}` : null;
 }
 
@@ -103,6 +105,8 @@ export function toQuestionDto(question: QuestionWithRelations, lockedByActiveAtt
       question: hide ? null : imageUrl(question, 'question'),
       answer: hide ? null : imageUrl(question, 'answer'),
       exhibit: imageUrl(question, 'exhibit'),
+      /** The question page without its "N/74 title" header: safe to show at any time. */
+      picture: imageUrl(question, 'picture'),
     },
     exhibitRequired: question.exhibitRequired,
     exhibitApprovedAt: question.exhibitApprovedAt,
@@ -129,22 +133,24 @@ export interface QuestionUpdateInput {
   reviewResolved?: boolean;
 }
 
-export type QuestionImageKind = 'question' | 'answer' | 'exhibit';
+export type QuestionImageKind = 'question' | 'answer' | 'exhibit' | 'picture';
 
 export const questionService = {
   /**
-   * Original screenshots can show the solved answer, so they are refused while the
-   * question is part of an exam in progress. Approved exhibits are spoiler-free.
+   * The untouched original (its header can name the answer) and the answer picture are
+   * refused while the question is part of an exam in progress. Approved exhibits and the
+   * header-free question picture are always available.
    */
   async getQuestionImage(id: string, kind: QuestionImageKind) {
     const question = await questionRepository.findById(id);
     if (!question) throw new NotFoundError(`Question ${id} was not found`);
-    if (kind !== 'exhibit') {
+    if (kind === 'question' || kind === 'answer') {
       const locked = await questionRepository.findIdsInActiveAttempts([id]);
       if (locked.has(id)) throw new AppError('ANSWER_LOCKED', 'This question is part of an exam in progress; its images are hidden until the exam ends', 403);
     }
-    const stored = kind === 'question' ? question.questionImagePath : kind === 'answer' ? question.answerImagePath : question.exhibitImagePath;
-    const absolute = resolveAssetPath(stored);
+    const absolute = kind === 'picture'
+      ? ensureCleanPicture(question.questionImagePath)
+      : resolveAssetPath(kind === 'question' ? question.questionImagePath : kind === 'answer' ? question.answerImagePath : question.exhibitImagePath);
     if (!absolute) throw new NotFoundError('No image is stored for this question');
     return absolute;
   },
@@ -167,7 +173,10 @@ export const questionService = {
       fs.writeFileSync(absolute, input.file, { flag: 'wx' });
     } else if (input.useQuestionImage) {
       if (!question.questionImagePath) throw new ValidationError('This question has no original image to approve');
-      exhibitPath = question.questionImagePath;
+      // Approve the cleaned version: the header can name the answer and the original page
+      // can highlight the correct choice.
+      if (!ensureCleanPicture(question.questionImagePath)) throw new ValidationError('The original image could not be prepared; upload an exhibit instead');
+      exhibitPath = cleanPicturePath(question.questionImagePath);
     } else {
       throw new ValidationError('Upload an exhibit image or set useQuestionImage to true');
     }

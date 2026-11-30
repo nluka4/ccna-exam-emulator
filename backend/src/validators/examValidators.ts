@@ -19,8 +19,8 @@ export const submitAnswerSchema = z.object({
   dragDropResponse: z.array(dragDropPairSchema).max(400).optional(),
 }).strict();
 
-export const attemptImageKindSchema = z.enum(['exhibit', 'question-image', 'answer-image']);
-export const questionImageKindSchema = z.enum(['question', 'answer', 'exhibit']);
+export const attemptImageKindSchema = z.enum(['exhibit', 'picture', 'question-image', 'answer-image']);
+export const questionImageKindSchema = z.enum(['question', 'answer', 'exhibit', 'picture']);
 
 const questionTypeSchema = z.enum(['SINGLE_CHOICE', 'MULTIPLE_CHOICE', 'DRAG_AND_DROP', 'LAB', 'OTHER']);
 const domainSchema = z.enum([

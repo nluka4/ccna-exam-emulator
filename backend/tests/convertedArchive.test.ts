@@ -71,7 +71,8 @@ describe('converted archive parsing', () => {
     const reasons = (id: string) => parsed.candidates.find((candidate) => candidate.externalId === id)?.ineligibleReasons.map((reason) => reason.code) ?? [];
     expect(reasons('exam-a-q04')).toContain('UNKNOWN_ANSWER');
     expect(reasons('exam-a-q01')).toContain('UNSCORED_TYPE');
-    expect(reasons('exam-a-q06')).toEqual(expect.arrayContaining(['NO_DOMAIN', 'EXHIBIT_NOT_APPROVED']));
+    // Exhibit-dependent, but its question picture is shown in exams.
+    expect(reasons('exam-a-q06')).toEqual(['NO_DOMAIN']);
     expect(reasons('exam-b-q03')).toContain('DRAG_DROP_UNVALIDATED');
     expect(reasons('exam-a-q05')).toEqual([]);
     expect(reasons('exam-b-q02')).toEqual([]);

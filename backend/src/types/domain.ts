@@ -56,6 +56,8 @@ export interface ExamQuestionDTO {
   domainLabel: string | null;
   codeBlock: string | null;
   exhibitUrl: string | null;
+  /** The original question page without its header and answer choices (no spoilers). */
+  pictureUrl: string | null;
   options: Array<{ label: string; text: string }>;
   dragDrop: DragDropDefinitionDTO | null;
   selectedOptionLabels: string[];

@@ -70,7 +70,8 @@ export interface Question {
   answerKnown: boolean;
   dragDrop: (DragDropDefinition & { key: DragDropPair[]; validated: boolean; issues: string[] }) | null;
   options: QuestionOption[];
-  images: { question: string | null; answer: string | null; exhibit: string | null };
+  /** picture: the question page without its header and answer choices (safe to show). */
+  images: { question: string | null; answer: string | null; exhibit: string | null; picture: string | null };
   exhibitRequired: boolean;
   exhibitApprovedAt: string | null;
   reviewFlags: ReviewFlag[];
@@ -163,6 +164,7 @@ export interface ExamQuestion {
   domainLabel: string | null;
   codeBlock: string | null;
   exhibitUrl: string | null;
+  pictureUrl: string | null;
   options: Array<{ label: string; text: string }>;
   dragDrop: DragDropDefinition | null;
   selectedOptionLabels: string[];
