@@ -9,6 +9,8 @@ import { ExamPage } from './pages/ExamPage';
 import { ExamResultsPage } from './pages/ExamResultsPage';
 import { StatisticsPage } from './pages/StatisticsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { MockSetupPage } from './pages/MockSetupPage';
+import { MockExamPage } from './pages/MockExamPage';
 
 export default function App() {
   return (
@@ -22,6 +24,9 @@ export default function App() {
         <Route path="/exam/:examId" element={<ExamPage />} />
         <Route path="/exam/:examId/results" element={<ExamResultsPage backTo="/" />} />
         <Route path="/history/:examId" element={<ExamResultsPage backTo="/" />} />
+        <Route path="/mock" element={<MockSetupPage />} />
+        <Route path="/mock/:examId" element={<MockExamPage />} />
+        <Route path="/mock/:examId/results" element={<ExamResultsPage backTo="/mock" />} />
         <Route path="/statistics" element={<StatisticsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

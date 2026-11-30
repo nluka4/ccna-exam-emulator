@@ -243,3 +243,45 @@ export interface HistoryPoint {
   score: number;
   passed: boolean;
 }
+
+export interface DomainResult {
+  domain: string;
+  label: string;
+  total: number;
+  correct: number;
+  answered: number;
+  percentage: number;
+}
+
+export interface MockDomainAvailability {
+  domain: CcnaDomain;
+  label: string;
+  weight: number;
+  required: number;
+  eligible: number;
+  deficit: number;
+}
+
+export interface MockAvailability {
+  durationMinutes: number;
+  defaultQuestionCount: number;
+  maxQuestionCount: number;
+  requestedCount: number;
+  feasible: boolean;
+  totalEligible: number;
+  largestFeasibleCount: number;
+  domains: MockDomainAvailability[];
+}
+
+/** A mock attempt: while running only `current` is filled; once completed `questions` is the review. */
+export interface MockState extends ExamAttempt {
+  currentPosition: number;
+  deadlineAt: string | null;
+  durationMinutes: number | null;
+  domainQuotas: Record<string, number> | null;
+  domainResults: DomainResult[] | null;
+  autoSubmitted: boolean;
+  serverNow: string;
+  remainingSeconds?: number | null;
+  current: ExamQuestion | null;
+}
