@@ -172,6 +172,8 @@ export interface ExamQuestion {
   dragDropResponse: DragDropPair[];
   answered: boolean;
   locked: boolean;
+  /** Set for LAB items: the console session that belongs to this position. */
+  labSessionId?: string | null;
 }
 
 export interface ExamReviewQuestion extends ExamQuestion {
@@ -183,6 +185,9 @@ export interface ExamReviewQuestion extends ExamQuestion {
   source: { externalId: string | null; exam: string | null; questionNumber: number | null } | null;
   questionImageUrl: string | null;
   answerImageUrl: string | null;
+  /** Points earned for this item, 0-1. */
+  earned?: number;
+  lab?: { title: string; fraction: number; timeSeconds: number; objectives: Array<{ title: string; passed: boolean; earned: number; points: number }> } | null;
 }
 
 export interface AnswerSubmission {
@@ -201,6 +206,8 @@ export interface ExamAttempt {
   percentage: number | null;
   score: number | null;
   passed: boolean | null;
+  labCount?: number;
+  earnedPoints?: number | null;
   startedAt: string;
   completedAt: string | null;
   questions: Array<ExamQuestion | ExamReviewQuestion>;
@@ -216,6 +223,8 @@ export interface ExamHistoryItem {
   percentage: number | null;
   score: number | null;
   passed: boolean | null;
+  labCount?: number;
+  earnedPoints?: number | null;
 }
 
 export interface ImportSummary {
@@ -252,6 +261,8 @@ export interface DomainResult {
   label: string;
   total: number;
   correct: number;
+  /** Includes partial lab credit; missing in results stored before labs existed. */
+  earned?: number;
   answered: number;
   percentage: number;
 }
@@ -262,6 +273,9 @@ export interface MockDomainAvailability {
   weight: number;
   required: number;
   eligible: number;
+  labs: number;
+  minLabs: number;
+  maxLabs: number;
   deficit: number;
 }
 
@@ -269,6 +283,13 @@ export interface MockAvailability {
   durationMinutes: number;
   defaultQuestionCount: number;
   maxQuestionCount: number;
+  defaultLabCount: number;
+  recommendedLabCount: number;
+  labCount: number;
+  totalLabs: number;
+  labRange: { min: number; max: number } | null;
+  problem: string | null;
+  alternatives: Array<{ questionCount: number; labCount: number }>;
   requestedCount: number;
   feasible: boolean;
   totalEligible: number;

@@ -9,11 +9,14 @@ import { ErrorMessage } from '../components/ErrorMessage';
 import { ExamQuestionView } from '../components/ExamQuestionView';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { Modal } from '../components/Modal';
+import { MockLab } from '../labs/MockLab';
 import { formatCountdown, remainingSeconds, serverClockOffset } from '../utils/timer';
 
 type Confirm = null | 'skip' | 'last' | 'submit';
 
-function submissionFor(question: ExamQuestion): AnswerSubmission {
+function submissionFor(question: ExamQuestion): AnswerSubmission | undefined {
+  // Lab work is already on the server; the last accepted state is what counts.
+  if (question.questionType === 'LAB') return undefined;
   return question.questionType === 'DRAG_AND_DROP'
     ? { dragDropResponse: question.dragDropResponse }
     : { selectedOptionLabels: question.selectedOptionLabels };
@@ -50,6 +53,7 @@ export function MockExamPage() {
   }, [examId, accept]);
 
   useEffect(() => { void load(); }, [load]);
+  const reload = useCallback(() => { void load(); }, [load]);
 
   // Countdown driven by the server deadline; at zero the server finalizes the attempt.
   useEffect(() => {
@@ -71,6 +75,7 @@ export function MockExamPage() {
     if (!examId) return;
     const position = question.position;
     const submission = submissionFor(question);
+    if (!submission) return;
     saveChain.current = saveChain.current
       .catch(() => undefined)
       .then(() => mockExamsApi.saveAnswer(examId, position, submission))
@@ -143,6 +148,15 @@ export function MockExamPage() {
   const answeredLocal = state.answeredCount - (state.current?.answered ? 1 : 0) + (current.answered ? 1 : 0);
   const unansweredTotal = state.totalQuestions - answeredLocal;
   const skippedEarlier = unansweredTotal - (current.answered ? 0 : 1) - (state.totalQuestions - current.position);
+  if (current.questionType === 'LAB' && current.labSessionId) {
+    return (
+      <MockLab
+        key={current.labSessionId} sessionId={current.labSessionId} position={current.position} total={state.totalQuestions}
+        otherUnanswered={state.totalQuestions - state.answeredCount - (state.current?.answered ? 0 : 1)}
+        clock={formatCountdown(remaining)} lowTime={lowTime} busy={busy} error={actionError} onNext={advance} onSubmit={submitNow} onClosed={reload}
+      />
+    );
+  }
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <div className="sticky top-[61px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-4 border-b border-ink-700 bg-ink-950/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
