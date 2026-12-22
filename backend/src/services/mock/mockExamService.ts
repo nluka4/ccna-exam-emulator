@@ -13,6 +13,7 @@ import {
   loadAttemptWithExpiry,
   normalizeSubmission,
   toAttemptDto,
+  withholdLabResults,
 } from '../examService';
 import { mockReasonsFor } from '../questionService';
 import { finalizeExpiredLabs } from '../labs/labService';
@@ -129,7 +130,7 @@ export const mockExamService = {
   },
 
   async getState(attemptId: string) {
-    return toMockStateDto(await loadMock(attemptId));
+    return withholdLabResults(toMockStateDto(await loadMock(attemptId)));
   },
 
   async getActive() {

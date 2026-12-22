@@ -33,7 +33,7 @@ describe.skipIf(!hasTestDatabase)('mock exams with labs (database)', () => {
       },
     })));
     await prisma.question.create({ data: { externalId: 'theory-unknown', questionText: 'No key?', questionType: 'SINGLE_CHOICE', explanation: '', domain: 'NETWORK_ACCESS', answerKnown: false, options: { create: [{ label: 'A', text: 'x', isCorrect: false, order: 0 }] } } });
-    for (const [index, domain] of LAB_DOMAINS.entries()) await prisma.question.create({ data: { externalId: `lab-${index}`, questionText: 'Imported lab text', questionType: 'LAB', explanation: '', answerKnown: false, domain } });
+    for (const [index, domain] of LAB_DOMAINS.entries()) await prisma.question.create({ data: { externalId: `lab-${index}`, questionText: 'Imported lab text', rawOptions: 'Raw lab page', questionImagePath: 'pages/lab.png', questionType: 'LAB', explanation: '', answerKnown: false, domain } });
     await prisma.question.create({ data: { externalId: 'lab-without-definition', questionText: 'Imported lab text', questionType: 'LAB', explanation: '', answerKnown: false, domain: 'NETWORK_ACCESS' } });
     const { loadLabs } = await import('../src/labs/loader');
     await loadLabs(definitionDirectory(...LAB_DOMAINS.map((domain, index) => syntheticLab(`lab-${index}`, { domain }))), { dryRun: false });
@@ -90,6 +90,13 @@ describe.skipIf(!hasTestDatabase)('mock exams with labs (database)', () => {
     expect((await request(app).get('/api/labs/lab-5/history')).status).toBe(409);
     expect((await request(app).put(`/api/mock-exams/${id}/questions/${state.currentPosition}/answer`).send({ selectedOptionLabels: ['A'] })).status).toBe(422);
 
+    // The bank hides the imported page of every lab, whether or not it is part of this exam.
+    for (const question of await (await db()).question.findMany({ where: { externalId: { startsWith: 'lab-' } } })) {
+      const bank = (await request(app).get(`/api/questions/${question.id}`)).body.data;
+      expect(bank).toMatchObject({ lockedByActiveAttempt: true, rawOptions: null, images: { question: null, answer: null, picture: null } });
+      expect((await request(app).get(`/api/questions/${question.id}/images/picture`)).status).toBe(403);
+    }
+
     expect((await type(sessionId, 0, PARTIAL)).status).toBe(200);
     const deadline = state.deadlineAt;
     const reloaded = (await request(app).get(`/api/mock-exams/${id}`)).body.data;
@@ -116,6 +123,16 @@ describe.skipIf(!hasTestDatabase)('mock exams with labs (database)', () => {
 
     const history = (await request(app).get('/api/exams')).body.data.find((attempt: { id: string }) => attempt.id === id);
     expect(history).toMatchObject({ labCount: 2, earnedPoints: 0.6, percentage: 6 });
+  });
+
+  it('withholds earlier lab results while another mock with labs runs', async () => {
+    const earlier = (await post('/api/mock-exams', { questionCount: 10, labCount: 2 })).body.data.id;
+    await post(`/api/mock-exams/${earlier}/submit`);
+    const labsOf = async (url: string) => (await request(app).get(url)).body.data.questions.flatMap((question: { lab?: unknown }) => question.lab ?? []);
+    const live = (await post('/api/mock-exams', { questionCount: 10, labCount: 1 })).body.data.id;
+    for (const url of [`/api/mock-exams/${earlier}`, `/api/exams/${earlier}`]) for (const lab of await labsOf(url)) expect(lab).toMatchObject({ withheld: true, objectives: [] });
+    await post(`/api/mock-exams/${live}/submit`);
+    for (const lab of await labsOf(`/api/mock-exams/${earlier}`)) expect(lab.objectives).toHaveLength(5);
   });
 
   it('gives a complete lab one full point and an untouched one zero', async () => {

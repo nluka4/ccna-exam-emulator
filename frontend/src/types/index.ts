@@ -187,7 +187,8 @@ export interface ExamReviewQuestion extends ExamQuestion {
   answerImageUrl: string | null;
   /** Points earned for this item, 0-1. */
   earned?: number;
-  lab?: { title: string; fraction: number; timeSeconds: number; objectives: Array<{ title: string; passed: boolean; earned: number; points: number }> } | null;
+  /** `withheld` while a mock with labs runs. */
+  lab?: { withheld?: boolean; title: string; fraction: number; timeSeconds: number; objectives: Array<{ title: string; passed: boolean; earned: number; points: number }> } | null;
 }
 
 export interface AnswerSubmission {

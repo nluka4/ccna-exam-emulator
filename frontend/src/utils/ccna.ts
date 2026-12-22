@@ -24,7 +24,7 @@ export const QUESTION_TYPE_LABELS: Record<QuestionType, string> = {
 
 export const INELIGIBLE_REASON_LABELS: Record<string, string> = {
   NO_DOMAIN: 'No domain assigned',
-  UNSCORED_TYPE: 'Lab / other (browse only)',
+  UNSCORED_TYPE: 'Lab (see Labs) / other (browse only)',
   UNKNOWN_ANSWER: 'Answer unknown',
   MISSING_QUESTION_TEXT: 'Question text missing',
   INVALID_OPTIONS: 'Options could not be parsed',

@@ -78,7 +78,7 @@ export function scoringIssues(question: EligibilityInput): IneligibilityReason[]
   const reasons: IneligibilityReason[] = [];
   const type = question.questionType;
   if (type === 'LAB' || type === 'OTHER') {
-    return [{ code: 'UNSCORED_TYPE', message: `${type === 'LAB' ? 'Lab' : 'Other'} items are browse-only and never scored` }];
+    return [{ code: 'UNSCORED_TYPE', message: type === 'LAB' ? 'Lab items are played and scored in the Labs section, not as questions' : 'Other items are browse-only and never scored' }];
   }
   if (!question.questionText.trim()) reasons.push({ code: 'MISSING_QUESTION_TEXT', message: 'Question text is empty' });
 

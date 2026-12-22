@@ -1,5 +1,6 @@
 import { questionRepository } from '../repositories/questionRepository';
 import { examRepository, StoredAttempt } from '../repositories/examRepository';
+import { labRepository } from '../repositories/labRepository';
 import { topicRepository } from '../repositories/topicRepository';
 import { env } from '../config/env';
 import { resolveAssetPath } from '../config/dataPaths';
@@ -97,6 +98,12 @@ export function toAttemptDto(attempt: StoredAttempt) {
       ? toReviewQuestionDto(question)
       : toActiveQuestionDto(question, attempt.mode === 'MOCK' && question.position < attempt.currentPosition)),
   };
+}
+
+/** Requirement names can name the solution, so earlier lab results stay closed while a mock with labs runs. */
+export async function withholdLabResults<T extends { questions: ReturnType<typeof toAttemptDto>['questions'] }>(dto: T): Promise<T> {
+  if (!dto.questions.some((question) => 'lab' in question && question.lab) || !(await labRepository.liveMockWithLabs(new Date()))) return dto;
+  return { ...dto, questions: dto.questions.map((question) => ('lab' in question && question.lab ? { ...question, lab: { ...question.lab, objectives: [], withheld: true } } : question)) };
 }
 
 export function isExpired(attempt: Pick<StoredAttempt, 'status' | 'deadlineAt'>, now = new Date()): boolean {
@@ -210,7 +217,7 @@ export const examService = {
   },
 
   async getAttempt(id: string) {
-    return toAttemptDto(await loadAttemptWithExpiry(id));
+    return withholdLabResults(toAttemptDto(await loadAttemptWithExpiry(id)));
   },
 
   async getActiveAttempt() {
