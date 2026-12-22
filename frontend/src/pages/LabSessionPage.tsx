@@ -58,7 +58,8 @@ function ActiveLab({ session, stopwatch, onSession, onReload }: { session: LabSe
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [stopwatch, session.deadlineAt]);
-  useEffect(() => { if (remaining === 0) void onReload(); }, [remaining, onReload]);
+  // The clock can read zero just before the server's deadline, so ask every second until the lab has closed.
+  useEffect(() => { if (remaining === 0) void onReload(); }, [remaining, now, onReload]);
 
   async function act(action: () => Promise<void>) {
     setBusy(true); setFailure(null);

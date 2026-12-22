@@ -11,7 +11,14 @@ export interface CheckResult { passed: boolean; label: string; required: string;
 export interface ObjectiveResult { id: string; task: string; title: string; weight: number; earned: number; passed: boolean; checks: CheckResult[] }
 export interface LabGrade { attempted: boolean; fraction: number; earnedPoints: number; totalPoints: number; complete: boolean; objectives: ObjectiveResult[] }
 
-const show = (value: unknown): string => value === undefined || value === null ? 'not configured' : typeof value === 'object' ? JSON.stringify(value) : String(value);
+const words = (key: string) => key.replace(/^([a-z]+)([A-Z][A-Za-z]*)$/, (_, first: string, rest: string) => `${first}${rest.replace(/[A-Z]/g, (letter) => ` ${letter.toLowerCase()}`)}`);
+/** Configuration values as a student reads them, for example "acl 10, interface Serial0/0, overload". */
+export function show(value: unknown): string {
+  if (value === undefined || value === null) return 'not configured';
+  if (Array.isArray(value)) return value.length === 0 ? 'none' : value.map(show).join(value.some((item) => typeof item === 'object') ? '; ' : ', ');
+  if (typeof value === 'object') return Object.entries(value).filter(([, item]) => item !== undefined && item !== null).map(([key, item]) => (item === true ? words(key) : `${words(key)} ${show(item)}`)).join(', ') || 'none';
+  return String(value);
+}
 
 /** JSON with sorted keys, so configurations compare equal whatever the command order. */
 function canonical(value: unknown): string {
@@ -57,7 +64,7 @@ function run(check: Check, scope: Scope): CheckResult {
       const value = check.path.reduce<unknown>((item, step) => (item && typeof item === 'object' ? (item as Record<string, unknown>)[step] : undefined), root);
       const same = (wanted: unknown) => (check.caseInsensitive && typeof value === 'string' && typeof wanted === 'string' ? value.toLowerCase() === wanted.toLowerCase() : equal(value ?? null, wanted));
       const passed = check.absent ? value === undefined : check.oneOf ? check.oneOf.some(same) : same(check.equals);
-      return result(passed, `${check.device}: ${check.path.join(' ')}`, check.absent ? 'default (not configured)' : check.oneOf ? check.oneOf.map(show).join(' or ') : show(check.equals), show(value));
+      return result(passed, `${check.device}: ${check.path.map(words).join(' ')}`, check.absent ? 'default (not configured)' : check.oneOf ? check.oneOf.map(show).join(' or ') : show(check.equals), show(value));
     }
     case 'trunk': {
       const oper = net.l2.oper.get(key(check.device, check.port));

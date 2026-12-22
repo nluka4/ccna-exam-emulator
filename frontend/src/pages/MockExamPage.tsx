@@ -61,9 +61,10 @@ export function MockExamPage() {
     const tick = () => {
       const seconds = remainingSeconds(state.deadlineAt, offset);
       setRemaining(seconds);
+      // The clock can read zero just before the server's deadline, so ask until the exam has closed.
       if (seconds === 0 && !expiring.current) {
         expiring.current = true;
-        void load();
+        void load().finally(() => { expiring.current = false; });
       }
     };
     tick();

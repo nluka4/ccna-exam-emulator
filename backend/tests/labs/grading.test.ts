@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Check, LabDefinition, labDefinitionSchema } from '../../src/labs/definition';
 import { buildState, execute, NetworkSpec } from '../../src/labs/engine/engine';
-import { gradeLab } from '../../src/labs/grade';
+import { gradeLab, show } from '../../src/labs/grade';
 import { play, verifyLab } from '../../src/labs/verify';
 import { PARTIAL, SOLUTION, syntheticLab } from '../support/labFixture';
 
@@ -99,5 +99,13 @@ describe('individual checks', () => {
     const guard = check([{ kind: 'unchanged', devices: ['R1'], allow: ['routes'] }], ['R1', ['en', 'conf t', 'ip route 0.0.0.0 0.0.0.0 10.0.0.2', 'hostname Edge']]);
     expect(guard.passed).toBe(false);
     expect(guard.checks[0]!.actual).toContain('hostname');
+  });
+});
+
+describe('required and found values', () => {
+  it('read as text, not JSON', () => {
+    expect(show([{ acl: '10', interface: 'Serial0/0', overload: true }])).toBe('acl 10, interface Serial0/0, overload');
+    expect(show({ minutes: 0, seconds: 0 })).toBe('minutes 0, seconds 0');
+    expect([show([10, 20]), show([]), show(undefined), show(false)]).toEqual(['10, 20', 'none', 'not configured', 'false']);
   });
 });
