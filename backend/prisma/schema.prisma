@@ -56,15 +56,15 @@ model Topic {
 }
 
 model Question {
-  id          String           @id @default(uuid()) @db.Uuid
+  id                   String                @id @default(uuid()) @db.Uuid
   /// Jeremy's IT Lab course day. Imported exam questions may have no day.
-  topicId     String?          @db.Uuid
-  externalId  String?          @unique
-  questionText String
-  questionType QuestionType
-  explanation String
+  topicId              String?               @db.Uuid
+  externalId           String?               @unique
+  questionText         String
+  questionType         QuestionType
+  explanation          String
   /// CCNA blueprint domain; null means unassigned (excluded from the mock exam).
-  domain      CcnaDomain?
+  domain               CcnaDomain?
   /// Source metadata for questions imported from converted exam archives.
   sourceExam           String?
   sourceQuestionNumber Int?
@@ -76,7 +76,7 @@ model Question {
   rawOptions           String?
   rawCorrectAnswer     String?
   /// false when the source answer is UNKNOWN; such questions are never scored.
-  answerKnown          Boolean   @default(true)
+  answerKnown          Boolean               @default(true)
   /// Parsed drag-and-drop definition: items, targets, mode and answer key.
   dragDrop             Json?
   /// Asset paths relative to the application data directory.
@@ -84,16 +84,17 @@ model Question {
   answerImagePath      String?
   exhibitImagePath     String?
   exhibitApprovedAt    DateTime?
-  exhibitRequired      Boolean   @default(false)
+  exhibitRequired      Boolean               @default(false)
   /// OCR/conversion review notes: [{ issue, source }].
   reviewFlags          Json?
   reviewResolvedAt     DateTime?
-  importBatchId        String?   @db.Uuid
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  topic       Topic?           @relation(fields: [topicId], references: [id], onDelete: Restrict)
-  options     QuestionOption[]
-  attemptQuestions ExamAttemptQuestion[]
+  importBatchId        String?               @db.Uuid
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+  topic                Topic?                @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  options              QuestionOption[]
+  attemptQuestions     ExamAttemptQuestion[]
+  lab                  LabDefinition?
 
   @@index([topicId])
   @@index([questionType])
@@ -133,6 +134,10 @@ model ExamAttempt {
   durationMinutes    Int?
   /// Forward-only mock exams: the only position that may still be answered.
   currentPosition    Int                   @default(1)
+  /// Interactive labs among totalQuestions; 0 for theory-only and older attempts.
+  labCount           Int                   @default(0)
+  /// Sum of earned item fractions (partial lab credit); null for attempts before labs existed.
+  earnedPoints       Float?
   domainQuotas       Json?
   domainResults      Json?
   createdAt          DateTime              @default(now())
@@ -153,6 +158,8 @@ model ExamAttemptQuestion {
   response               Json?
   lockedAt               DateTime?
   isCorrect              Boolean?
+  /// 0-1. Theory items earn 0 or 1, labs their weighted objective fraction.
+  earnedFraction         Float?
   answeredAt             DateTime?
   questionSnapshot       Json
   optionsSnapshot        Json
@@ -160,6 +167,7 @@ model ExamAttemptQuestion {
   explanationSnapshot    String
   attempt                ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   question               Question?   @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  labSession             LabSession?
 
   @@unique([attemptId, position])
   @@index([attemptId])
@@ -178,4 +186,76 @@ model ImportBatch {
   storagePath   String?
   details       Json?
   createdAt     DateTime          @default(now())
+}
+
+/// Private lab content (topology, starting state, rubric, solution), loaded from outside Git.
+model LabDefinition {
+  id                String       @id @default(uuid()) @db.Uuid
+  externalId        String       @unique
+  questionId        String?      @unique @db.Uuid
+  version           Int
+  title             String
+  /// Reviewed primary blueprint domain used for mock selection.
+  domain            CcnaDomain
+  tags              String[]
+  /// json, not jsonb: device port order is meaningful and jsonb would reorder keys.
+  content           Json         @db.Json
+  contentHash       String
+  /// Set when the reference solution earned full credit through the real command line.
+  verifiedAt        DateTime?
+  unavailableReason String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  question          Question?    @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  sessions          LabSession[]
+}
+
+/// One run of a lab: standalone practice, or one position of a mock exam.
+model LabSession {
+  id                String               @id @default(uuid()) @db.Uuid
+  labId             String?              @db.Uuid
+  externalId        String
+  mode              ExamMode             @default(PRACTICE)
+  status            ExamStatus           @default(IN_PROGRESS)
+  attemptQuestionId String?              @unique @db.Uuid
+  /// Snapshot of the definition, so later edits never change a review.
+  definitionVersion Int
+  definition        Json                 @db.Json
+  state             Json                 @db.Json
+  /// Incremented by every accepted request; stale clients are refused.
+  revision          Int                  @default(0)
+  changed           Boolean              @default(false)
+  deadlineAt        DateTime?
+  startedAt         DateTime             @default(now())
+  openedAt          DateTime?
+  completedAt       DateTime?
+  fraction          Float?
+  grade             Json?                @db.Json
+  hintsUsed         Int                  @default(0)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  lab               LabDefinition?       @relation(fields: [labId], references: [id], onDelete: SetNull)
+  attemptQuestion   ExamAttemptQuestion? @relation(fields: [attemptQuestionId], references: [id], onDelete: Cascade)
+  commands          LabCommand[]
+
+  @@index([externalId, mode, status])
+}
+
+/// Ordered console history; (sessionId, requestId, part) makes retries harmless.
+model LabCommand {
+  id        String     @id @default(uuid()) @db.Uuid
+  sessionId String     @db.Uuid
+  sequence  Int
+  requestId String     @db.Uuid
+  device    String
+  prompt    String
+  input     String
+  output    String
+  accepted  Boolean
+  clear     Boolean    @default(false)
+  createdAt DateTime   @default(now())
+  session   LabSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, sequence])
+  @@index([sessionId, requestId])
 }
