@@ -225,12 +225,41 @@ Practice exams draw only scorable choice questions from the selected course days
 | Security Fundamentals | 15% |
 | Automation and Programmability | 10% |
 
-- 75 questions by default (`MOCK_EXAM_DEFAULT_QUESTIONS`), close to the length of the real exam; another count can be chosen. Quotas use largest-remainder rounding with a stable tie-break (remainder, then weight, then blueprint order).
+- 75 items by default (`MOCK_EXAM_DEFAULT_QUESTIONS`), of which 4 are interactive labs (`MOCK_EXAM_DEFAULT_LABS`); both numbers can be changed, and shorter mocks suggest fewer labs. These are presets of this app, not Cisco's numbers. Quotas use largest-remainder rounding with a stable tie-break (remainder, then weight, then blueprint order).
 - The setup page shows required vs eligible questions per domain. If the bank is short it lists the deficits and the largest feasible count, which you can choose explicitly. Quotas and eligibility are enforced on the server.
 - Questions are drawn randomly without replacement and shuffled; answer options are shuffled only when no option refers to another ("All of the above", "Both A and C").
-- Excluded from the mock: labs/other items, unknown answers, unparseable options or invalid keys, unvalidated drag-and-drop mappings, questions without a domain, pending OCR reviews that affect choices/text, and exhibit-dependent questions that have neither a question picture nor an approved exhibit. During the mock only the cleaned question picture is shown (see *Question pictures*), never the original page.
+- Excluded from the mock: labs without a verified definition, other unscored items, unknown answers, unparseable options or invalid keys, unvalidated drag-and-drop mappings, questions without a domain, pending OCR reviews that affect choices/text, and exhibit-dependent questions that have neither a question picture nor an approved exhibit. During the mock only the cleaned question picture is shown (see *Question pictures*), never the original page.
 - A 120-minute server-side deadline (`MOCK_EXAM_MINUTES`). One question at a time: the answer can change until **Next**, then it is locked. Skipping and submitting ask for confirmation. Refresh resumes at the same question. At the deadline the attempt is finalized automatically (on access and by a background sweep); unanswered questions count as incorrect.
 - Results show the raw score, percentage, practice scaled score, per-domain results, and missed/unanswered questions with explanations, references and answer images. Answer images and keys are only served once the attempt is completed. Mock attempts are labelled in history; all scores are practice scores.
+
+## Interactive labs
+
+**Labs** lists hands-on labs with simulated Cisco devices. Pick a lab, open a device from the topology or its console tab, and configure it. The simulator is written in TypeScript and runs in the backend; typed commands never reach a shell, a real device or the network.
+
+- Consoles support IOS modes, abbreviations, `?`, Tab, history (arrow keys), `do`, `no`, pasted blocks and `show ... | include`. A command outside the simulated set is refused with a message and changes nothing.
+- Each accepted command is stored in order on the server. A refresh, a lost connection or a second tab continues from the last accepted state.
+- Grading looks at the resulting configuration and at simulated traffic, so different commands with the same effect earn the same points. Each requirement has its own weight; a lab that was never changed earns 0.
+- Practice labs offer hints, **Check work**, reset, an optional clock and a review with the example solution. In a mock exam all of this stays closed until the whole exam ends, and **Next** closes the lab permanently.
+- A lab in a mock counts as one item and earns 0 to 1 point. The number of fully correct items is shown separately from the points.
+
+### Loading labs
+
+Lab definitions are JSON files, validated by `backend/src/labs/definition.ts`. Keep definitions based on private material outside this repository. An original example is in `backend/src/labs/examples`.
+
+```bash
+cd backend
+npm run labs -- verify <directory>            # plays each solution and checks the grading
+npm run labs -- import <directory> --dry-run  # shows what would change
+npm run labs -- import <directory>
+npm run labs -- export <directory>            # writes the stored definitions back to files
+```
+
+A definition is attached to the imported question with the same ID. The question itself is not changed, and importing the same files again changes nothing. With Docker, copy the files to the data volume first:
+
+```bash
+docker compose cp <directory>/. backend:/data/labs/
+docker compose exec backend npm run labs -- import /data/labs
+```
 
 ## Scoring
 
@@ -239,6 +268,8 @@ Percentage:
 ```text
 correctAnswers / totalQuestions * 100
 ```
+
+In a mock exam with labs, the points earned (including partial lab credit) replace `correctAnswers`.
 
 Practice scaled score:
 
@@ -286,11 +317,18 @@ The default passing threshold is `PASSING_SCORE=825`. This is an application pra
 ### Mock exams
 
 - `GET /api/mock-exams/availability?questionCount=100`
-- `POST /api/mock-exams` `{ "questionCount": 100 }`
+- `POST /api/mock-exams` `{ "questionCount": 75, "labCount": 4 }` (without `labCount`: no labs)
 - `GET /api/mock-exams/active`, `GET /api/mock-exams/:id`
 - `PUT /api/mock-exams/:id/questions/:position/answer`
 - `POST /api/mock-exams/:id/advance` `{ "fromPosition": 3, "answer": { ... } }`
 - `POST /api/mock-exams/:id/submit`
+
+### Labs
+
+- `GET /api/labs`, `GET /api/labs/:labId/history`
+- `POST /api/labs/:labId/sessions`, `GET /api/labs/sessions/:id`
+- `POST /api/labs/sessions/:id/commands` `{ "requestId": "<uuid>", "revision": 0, "device": "SwitchA", "lines": ["enable"] }`
+- `POST /api/labs/sessions/:id/{assist,check,hint,reset,submit}`
 
 ### Statistics
 
@@ -340,7 +378,7 @@ npm run build
 
 ### Applying the migration
 
-`20261130000000_ccna_mock_exam` is additive: it adds the CCNA domain, source metadata, question types and mock-exam state, makes `Question.topicId` optional, and backfills a domain for existing questions from their course day. Docker applies it automatically (`prisma migrate deploy`). Without Docker:
+`20261130000000_ccna_mock_exam` is additive: it adds the CCNA domain, source metadata, question types and mock-exam state, makes `Question.topicId` optional, and backfills a domain for existing questions from their course day. `20261222000000_interactive_labs` is additive too: it adds the lab tables and the columns for partial credit. Docker applies both automatically (`prisma migrate deploy`). Without Docker:
 
 ```bash
 cd backend
