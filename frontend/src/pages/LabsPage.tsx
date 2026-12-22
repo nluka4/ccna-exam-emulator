@@ -18,7 +18,7 @@ const STATUS: Record<LabCatalogItem['status'], { label: string; className: strin
   MISSED: { label: 'Needs another try', className: 'border-red-500/40 bg-red-500/10 text-red-200' },
   COMPLETED: { label: 'Completed', className: 'border-brand-500/40 bg-brand-500/10 text-brand-300' },
 };
-const examLabel = (exam: string | null) => (exam ? `Exam ${exam.replace(/^exam-/i, '').toUpperCase()}` : 'Example');
+const examLabel = (exam: string | null) => exam ?? 'Example';
 
 export function LabsPage() {
   const navigate = useNavigate();
