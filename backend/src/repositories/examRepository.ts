@@ -1,8 +1,11 @@
 import { ExamMode, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { AttemptQuestionCreateData } from '../services/exam/attemptSnapshots';
+import { closeSession, lockAttempt } from '../services/labs/labSessionStore';
 
-const withQuestions = { questions: { orderBy: { position: 'asc' } } } satisfies Prisma.ExamAttemptInclude;
+/** Only what attempt views need: the live lab state and the private definition stay behind. */
+const labSummary = { select: { id: true, status: true, changed: true, fraction: true, grade: true, openedAt: true, completedAt: true } } satisfies Prisma.ExamAttemptQuestion$labSessionArgs;
+const withQuestions = { questions: { orderBy: { position: 'asc' }, include: { labSession: labSummary } } } satisfies Prisma.ExamAttemptInclude;
 
 export type StoredAttempt = Prisma.ExamAttemptGetPayload<{ include: typeof withQuestions }>;
 
@@ -21,6 +24,7 @@ export const examRepository = {
       data: {
         mode: data.mode,
         totalQuestions: data.totalQuestions,
+        labCount: data.questions.filter((question) => question.lab).length,
         randomizeQuestions: data.randomizeQuestions,
         randomizeAnswers: data.randomizeAnswers,
         deadlineAt: data.deadlineAt ?? null,
@@ -34,6 +38,7 @@ export const examRepository = {
             optionsSnapshot: question.optionsSnapshot as unknown as Prisma.InputJsonValue,
             correctAnswersSnapshot: question.correctAnswersSnapshot as unknown as Prisma.InputJsonValue,
             explanationSnapshot: question.explanationSnapshot,
+            ...(question.lab ? { labSession: { create: { mode: 'MOCK' as const, labId: question.lab.labId, externalId: question.lab.externalId, definitionVersion: question.lab.version, definition: question.lab.definition as Prisma.InputJsonValue, state: question.lab.state as Prisma.InputJsonValue } } } : {}),
           })),
         },
       },
@@ -75,6 +80,8 @@ export const examRepository = {
         percentage: true,
         score: true,
         passed: true,
+        labCount: true,
+        earnedPoints: true,
       },
     });
   },
@@ -97,20 +104,24 @@ export const examRepository = {
    */
   async updateCurrentMockAnswer(attemptId: string, position: number, selectedOptionLabels: string[], response: unknown, now: Date) {
     const answered = selectedOptionLabels.length > 0 || (Array.isArray(response) && response.length > 0);
-    const result = await prisma.examAttemptQuestion.updateMany({
-      where: {
-        attemptId,
-        position,
-        lockedAt: null,
-        attempt: { is: { status: 'IN_PROGRESS', currentPosition: position, deadlineAt: { gt: now } } },
-      },
-      data: {
-        selectedOptionLabels: selectedOptionLabels as Prisma.InputJsonValue,
-        response: response === null ? Prisma.JsonNull : (response as Prisma.InputJsonValue),
-        answeredAt: answered ? now : null,
-      },
+    return prisma.$transaction(async (tx) => {
+      // Serialized with Next, submit and expiry, which take the same row lock.
+      await lockAttempt(tx, attemptId);
+      const result = await tx.examAttemptQuestion.updateMany({
+        where: {
+          attemptId,
+          position,
+          lockedAt: null,
+          attempt: { is: { status: 'IN_PROGRESS', currentPosition: position, deadlineAt: { gt: now } } },
+        },
+        data: {
+          selectedOptionLabels: selectedOptionLabels as Prisma.InputJsonValue,
+          response: response === null ? Prisma.JsonNull : (response as Prisma.InputJsonValue),
+          answeredAt: answered ? now : null,
+        },
+      });
+      return result.count === 1;
     });
-    return result.count === 1;
   },
 
   /** Locks the current mock question and moves forward. Returns false if another request already did. */
@@ -121,50 +132,62 @@ export const examRepository = {
         data: { currentPosition: fromPosition + 1 },
       });
       if (moved.count !== 1) return false;
-      await tx.examAttemptQuestion.updateMany({ where: { attemptId, position: fromPosition }, data: { lockedAt: now } });
+      const question = await tx.examAttemptQuestion.findUniqueOrThrow({ where: { attemptId_position: { attemptId, position: fromPosition } }, select: { id: true, labSession: { select: { id: true } } } });
+      // Leaving a lab grades its last accepted state and closes it for good.
+      const lab = question.labSession ? await closeSession(tx, question.labSession.id, now) : null;
+      await tx.examAttemptQuestion.update({ where: { id: question.id }, data: { lockedAt: now, ...(lab ? { answeredAt: lab.changed ? now : null } : {}) } });
       return true;
-    });
+    }, { timeout: 20_000 });
   },
 
   /**
-   * Completes an attempt exactly once. The status flip is a conditional update, so a
-   * concurrent or repeated finalization (timer expiry + manual submit) is harmless.
+   * Completes an attempt exactly once. The attempt row is locked first, so a concurrent or
+   * repeated finalization (timer expiry + manual submit) waits and then finds it completed.
    */
   completeAttempt(
     attemptId: string,
-    result: {
+    evaluate: (attempt: StoredAttempt) => {
       correctAnswers: number;
       missedAnswers: number;
+      earnedPoints: number;
       percentage: number;
       score: number;
       passed: boolean;
-      questionUpdates: Array<{ id: string; isCorrect: boolean }>;
-      domainResults?: unknown;
+      questionUpdates: Array<{ id: string; isCorrect: boolean; earnedFraction: number }>;
+      domainResults: unknown;
     },
-  ) {
+  ): Promise<StoredAttempt | null> {
     return prisma.$transaction(async (tx) => {
-      const flipped = await tx.examAttempt.updateMany({
-        where: { id: attemptId, status: 'IN_PROGRESS' },
+      await lockAttempt(tx, attemptId);
+      const stored = await tx.examAttempt.findUnique({ where: { id: attemptId }, include: withQuestions });
+      if (!stored || stored.status === 'COMPLETED') return stored;
+      const now = new Date();
+      const closedAt = stored.deadlineAt && stored.deadlineAt < now ? stored.deadlineAt : now;
+      const openLabs = stored.questions.filter((question) => question.labSession && question.labSession.status === 'IN_PROGRESS');
+      for (const question of openLabs) {
+        const lab = await closeSession(tx, question.labSession!.id, closedAt);
+        await tx.examAttemptQuestion.update({ where: { id: question.id }, data: { answeredAt: lab.changed ? closedAt : null } });
+      }
+      const attempt = openLabs.length > 0 ? await tx.examAttempt.findUniqueOrThrow({ where: { id: attemptId }, include: withQuestions }) : stored;
+      const result = evaluate(attempt);
+      for (const item of result.questionUpdates) {
+        await tx.examAttemptQuestion.update({ where: { id: item.id }, data: { isCorrect: item.isCorrect, earnedFraction: item.earnedFraction, lockedAt: now } });
+      }
+      return tx.examAttempt.update({
+        where: { id: attemptId },
         data: {
           status: 'COMPLETED',
-          completedAt: new Date(),
+          completedAt: now,
           correctAnswers: result.correctAnswers,
           missedAnswers: result.missedAnswers,
+          earnedPoints: result.earnedPoints,
           percentage: result.percentage,
           score: result.score,
           passed: result.passed,
-          ...(result.domainResults !== undefined ? { domainResults: result.domainResults as Prisma.InputJsonValue } : {}),
+          domainResults: result.domainResults as Prisma.InputJsonValue,
         },
+        include: withQuestions,
       });
-      if (flipped.count === 1) {
-        for (const item of result.questionUpdates) {
-          await tx.examAttemptQuestion.update({
-            where: { id: item.id },
-            data: { isCorrect: item.isCorrect, lockedAt: new Date() },
-          });
-        }
-      }
-      return tx.examAttempt.findUnique({ where: { id: attemptId }, include: withQuestions });
     }, { timeout: 30_000 });
   },
 };

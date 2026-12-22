@@ -11,11 +11,11 @@ import { asJson, closeSession, definitionOf, gradeOf, lockAttempt, lockSession, 
 const MAX_COMMANDS = 3000;
 const HISTORY_SENT = 600;
 
-function publicLab(definition: LabDefinition) {
+function publicLab(definition: LabDefinition, title = definition.title) {
   const labelled = definition.topology.labels === 'all';
   const kinds = new Map(definition.network.devices.map((device) => [device.id, device]));
   return {
-    title: definition.title, intro: definition.intro, tasks: definition.tasks, closing: definition.closing, rules: definition.rules, tables: definition.tables, estimatedMinutes: definition.estimatedMinutes,
+    title, intro: definition.intro, tasks: definition.tasks, closing: definition.closing, rules: definition.rules, tables: definition.tables, estimatedMinutes: definition.estimatedMinutes,
     topology: {
       width: definition.topology.width, height: definition.topology.height, areas: definition.topology.areas, decorations: definition.topology.decorations,
       nodes: definition.topology.nodes.map((node) => { const device = kinds.get(node.id)!; return { id: node.id, x: node.x, y: node.y, label: node.label ?? node.id, note: node.note ?? null, icon: node.icon ?? device.kind, access: device.access }; }),
@@ -50,7 +50,8 @@ function toDto(session: StoredLabSession) {
   return {
     id: session.id, externalId: session.mode === 'PRACTICE' || completed ? session.externalId : null, mode: session.mode, status: session.status, revision: session.revision, changed: session.changed,
     startedAt: session.startedAt, completedAt: session.completedAt, deadlineAt: session.deadlineAt, serverNow: new Date().toISOString(),
-    lab: publicLab(definition), consoles: completed ? [] : consoles(definition, stateOf(session)), history: entries(session.commands),
+    // During an exam the descriptive title would name the technology being tested.
+    lab: publicLab(definition, session.mode === 'MOCK' && !completed ? 'Interactive lab' : definition.title), consoles: completed ? [] : consoles(definition, stateOf(session)), history: entries(session.commands),
     // Hints exist only in practice, and only as a count until one is requested.
     hintTasks: session.mode === 'PRACTICE' && !completed ? definition.tasks.filter((task) => definition.objectives.some((objective) => objective.task === task.id && objective.hint)).map((task) => task.id) : [],
     review: completed ? review(session) : null,
@@ -58,8 +59,8 @@ function toDto(session: StoredLabSession) {
 }
 
 /** A mock lab is reachable only while it is the current question, and again once the exam is over. */
-function assertAccess(session: StoredLabSession): void {
-  if (session.mode !== 'MOCK') return;
+async function assertAccess(session: StoredLabSession): Promise<void> {
+  if (session.mode !== 'MOCK') return assertNoLiveMock();
   const attempt = session.attemptQuestion?.attempt;
   if (!attempt || !session.attemptQuestion) throw new NotFoundError('This lab does not belong to an exam');
   if (attempt.status === 'COMPLETED') return;
@@ -81,6 +82,11 @@ async function load(id: string): Promise<StoredLabSession> {
     return (await labRepository.findSession(id))!;
   }
   return session;
+}
+
+/** Practice labs come with coaching and solutions, so they pause while a mock with labs is running. */
+async function assertNoLiveMock(): Promise<void> {
+  if (await labRepository.liveMockWithLabs(new Date())) throw new AppError('MOCK_IN_PROGRESS', 'Practice labs are paused until the running mock exam ends', 409);
 }
 
 const practiceOnly = (session: StoredLabSession) => { if (session.mode !== 'PRACTICE') throw new AppError('NOT_IN_MOCK', 'This is not available during a mock exam', 403); };
@@ -117,11 +123,13 @@ export const labService = {
   },
 
   async history(externalId: string) {
+    await assertNoLiveMock();
     const sessions = await prisma.labSession.findMany({ where: { externalId, mode: 'PRACTICE', status: 'COMPLETED' }, orderBy: { completedAt: 'desc' }, take: 50, select: { id: true, fraction: true, startedAt: true, completedAt: true, hintsUsed: true, definitionVersion: true } });
     return sessions.map((session) => ({ ...session, timeSeconds: Math.round((session.completedAt!.getTime() - session.startedAt.getTime()) / 1000) }));
   },
 
   async start(externalId: string, options: { fresh?: boolean; timeLimitMinutes?: number }) {
+    await assertNoLiveMock();
     const lab = await labRepository.findDefinition(externalId);
     if (!lab) throw new NotFoundError('This lab has no interactive scenario');
     if (!lab.verifiedAt || lab.unavailableReason) throw new AppError('LAB_NOT_READY', lab.unavailableReason ?? 'This lab is not ready', 409);
@@ -141,7 +149,7 @@ export const labService = {
 
   async get(id: string) {
     const session = await load(id);
-    assertAccess(session);
+    await assertAccess(session);
     if (!session.openedAt && session.status === 'IN_PROGRESS') { await prisma.labSession.updateMany({ where: { id, openedAt: null }, data: { openedAt: new Date() } }); }
     return toDto(session);
   },
@@ -149,7 +157,7 @@ export const labService = {
   /** Types lines into one console, in order. The caller must have seen the latest revision. */
   async run(id: string, input: { requestId: string; revision: number; device: string; lines: string[] }) {
     const first = await load(id);
-    assertAccess(first);
+    await assertAccess(first);
     return prisma.$transaction(async (tx) => {
       if (first.attemptQuestion) await lockAttempt(tx, first.attemptQuestion.attemptId);
       await lockSession(tx, id);
@@ -186,7 +194,7 @@ export const labService = {
   /** Context help and Tab completion: read-only, never stored. */
   async assist(id: string, input: { device: string; line: string; kind: 'help' | 'complete' }) {
     const session = await load(id);
-    assertAccess(session);
+    await assertAccess(session);
     open(session);
     const state = stateOf(session);
     return input.kind === 'help' ? { text: help(state, input.device, input.line) } : { line: complete(state, input.device, input.line) };
@@ -195,6 +203,7 @@ export const labService = {
   async check(id: string) {
     const session = await load(id);
     practiceOnly(session);
+    await assertNoLiveMock();
     open(session);
     return gradeLab(definitionOf(session), stateOf(session));
   },
@@ -202,6 +211,7 @@ export const labService = {
   async hint(id: string, task: string) {
     const session = await load(id);
     practiceOnly(session);
+    await assertNoLiveMock();
     open(session);
     const hints = definitionOf(session).objectives.filter((objective) => objective.task === task && objective.hint).map((objective) => objective.hint!);
     if (hints.length === 0) throw new NotFoundError('There is no hint for this task');
@@ -212,6 +222,7 @@ export const labService = {
   async reset(id: string) {
     const session = await load(id);
     practiceOnly(session);
+    await assertNoLiveMock();
     open(session);
     await prisma.$transaction(async (tx) => {
       await lockSession(tx, id);
@@ -224,7 +235,14 @@ export const labService = {
   async submit(id: string) {
     const session = await load(id);
     practiceOnly(session);
+    await assertNoLiveMock();
     if (session.status === 'IN_PROGRESS') await prisma.$transaction((tx) => closeSession(tx, id, new Date()), { timeout: 20_000 });
     return labService.get(id);
   },
 };
+
+/** Closes timed practice labs whose limit passed while nobody was looking. */
+export async function finalizeExpiredLabs(now = new Date()): Promise<void> {
+  const expired = await prisma.labSession.findMany({ where: { mode: 'PRACTICE', status: 'IN_PROGRESS', deadlineAt: { lte: now } }, select: { id: true, deadlineAt: true } });
+  for (const session of expired) await prisma.$transaction((tx) => closeSession(tx, session.id, session.deadlineAt!), { timeout: 20_000 });
+}

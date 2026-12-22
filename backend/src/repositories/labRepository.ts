@@ -20,6 +20,9 @@ export const labRepository = {
     const values = { ...data, content: json(data.content) };
     return prisma.labDefinition.upsert({ where: { externalId }, create: { externalId, ...values }, update: values });
   },
+  liveMockWithLabs(now: Date) {
+    return prisma.examAttempt.findFirst({ where: { mode: 'MOCK', status: 'IN_PROGRESS', labCount: { gt: 0 }, deadlineAt: { gt: now } }, select: { id: true } });
+  },
   sessionSummaries() {
     return prisma.labSession.findMany({ where: { mode: 'PRACTICE' }, orderBy: { startedAt: 'asc' }, select: { id: true, externalId: true, status: true, fraction: true, startedAt: true, completedAt: true, changed: true } });
   },

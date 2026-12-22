@@ -5,7 +5,7 @@ export const statisticsService = {
     const attempts = await statisticsRepository.listCompletedChronological();
     const totalExams = attempts.length;
     const totalQuestionsAnswered = attempts.reduce((sum, attempt) => sum + attempt.totalQuestions, 0);
-    const totalCorrect = attempts.reduce((sum, attempt) => sum + (attempt.correctAnswers ?? 0), 0);
+    const totalCorrect = attempts.reduce((sum, attempt) => sum + (attempt.earnedPoints ?? attempt.correctAnswers ?? 0), 0);
     const averagePercentage = totalExams === 0
       ? 0
       : Number((attempts.reduce((sum, attempt) => sum + (attempt.percentage ?? 0), 0) / totalExams).toFixed(2));
@@ -31,6 +31,8 @@ export const statisticsService = {
       totalQuestions: attempt.totalQuestions,
       correctAnswers: attempt.correctAnswers ?? 0,
       missedAnswers: attempt.missedAnswers ?? 0,
+      earnedPoints: attempt.earnedPoints ?? attempt.correctAnswers ?? 0,
+      labCount: attempt.labCount,
       percentage: attempt.percentage ?? 0,
       score: attempt.score ?? 0,
       passed: attempt.passed ?? false,

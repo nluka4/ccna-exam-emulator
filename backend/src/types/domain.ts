@@ -1,5 +1,6 @@
 export type AppQuestionType = 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE';
-export type ScoredQuestionType = 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'DRAG_AND_DROP';
+/** LAB items only occur in mock exams; they are answered through a lab session. */
+export type ScoredQuestionType = 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'DRAG_AND_DROP' | 'LAB';
 
 export interface SnapshotOption {
   label: string;
@@ -41,6 +42,8 @@ export interface QuestionSnapshot {
   questionImagePath?: string | null;
   answerImagePath?: string | null;
   dragDrop?: DragDropDefinitionDTO | null;
+  /** Private until the attempt is completed. */
+  labTitle?: string | null;
 }
 
 /** Question shape sent WHILE an attempt is in progress. Never contains answers or answer media. */
@@ -64,6 +67,8 @@ export interface ExamQuestionDTO {
   dragDropResponse: DragDropPairDTO[];
   answered: boolean;
   locked: boolean;
+  /** Set for LAB items: the session that holds the console state. */
+  labSessionId: string | null;
 }
 
 export interface ExamReviewQuestionDTO extends ExamQuestionDTO {
@@ -75,6 +80,9 @@ export interface ExamReviewQuestionDTO extends ExamQuestionDTO {
   source: { externalId: string | null; exam: string | null; questionNumber: number | null } | null;
   questionImageUrl: string | null;
   answerImageUrl: string | null;
+  /** Points earned for this item, 0-1. Labs can earn partial credit. */
+  earned: number;
+  lab: { title: string; fraction: number; timeSeconds: number; objectives: Array<{ title: string; passed: boolean; earned: number; points: number }> } | null;
 }
 
 export interface CsvQuestionCandidate {

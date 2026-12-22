@@ -1,4 +1,6 @@
-import { ExamAttemptQuestion } from '@prisma/client';
+import { ExamAttemptQuestion, ExamStatus } from '@prisma/client';
+import { LabDefinition } from '../../labs/definition';
+import { LabGrade } from '../../labs/grade';
 import { QuestionWithRelations } from '../../repositories/questionRepository';
 import {
   DragDropDefinitionDTO,
@@ -14,6 +16,13 @@ import { evaluateAnswer } from '../../utils/scoring';
 import { optionLabel, shuffle } from '../../utils/shuffle';
 import { scoreDragDrop } from '../convertedExam/questionParsing';
 import { readDragDropSpec } from '../questionEligibility';
+import { buildState } from '../../labs/engine/engine';
+
+/** Parts of a lab session that attempt views need; never the live state or the definition. */
+export interface AttemptLab { id: string; status: ExamStatus; changed: boolean; fraction: number | null; grade: unknown; openedAt: Date | null; completedAt: Date | null }
+export type AttemptQuestion = ExamAttemptQuestion & { labSession?: AttemptLab | null };
+
+export interface LabItemSource { id: string; externalId: string; questionId: string | null; version: number; title: string; domain: string; content: unknown; question: QuestionWithRelations | null }
 
 export interface AttemptQuestionCreateData {
   questionId: string;
@@ -23,6 +32,7 @@ export interface AttemptQuestionCreateData {
   /** Choice questions: correct labels. Drag-and-drop: the keyed target/item pairs. */
   correctAnswersSnapshot: string[] | DragDropPairDTO[];
   explanationSnapshot: string;
+  lab?: { labId: string; externalId: string; version: number; definition: unknown; state: unknown };
 }
 
 /**
@@ -88,6 +98,24 @@ export function buildSnapshot(question: QuestionWithRelations, position: number,
   };
 }
 
+/** A mock position answered at a console. The imported source page is deliberately left out. */
+export function buildLabSnapshot(lab: LabItemSource, position: number): AttemptQuestionCreateData {
+  const definition = lab.content as LabDefinition;
+  return {
+    questionId: lab.questionId!,
+    position,
+    questionSnapshot: {
+      questionId: lab.questionId!, topicId: lab.question?.topic?.id ?? null, topicName: lab.question?.topic?.name ?? null, dayNumber: lab.question?.topic?.dayNumber ?? null,
+      questionText: 'Interactive lab', questionType: 'LAB', externalId: lab.externalId, domain: lab.domain, sourceExam: lab.question?.sourceExam ?? null, sourceQuestionNumber: lab.question?.sourceQuestionNumber ?? null,
+      exhibitImagePath: null, questionImagePath: null, answerImagePath: null, dragDrop: null, labTitle: lab.title,
+    },
+    optionsSnapshot: [],
+    correctAnswersSnapshot: [],
+    explanationSnapshot: '',
+    lab: { labId: lab.id, externalId: lab.externalId, version: lab.version, definition, state: buildState(definition.network) },
+  };
+}
+
 export function readSnapshot(value: unknown): QuestionSnapshot {
   return value as QuestionSnapshot;
 }
@@ -112,15 +140,23 @@ export function readPairs(value: unknown): DragDropPairDTO[] {
   });
 }
 
-export function isAnswered(question: ExamAttemptQuestion): boolean {
+export function isAnswered(question: AttemptQuestion): boolean {
   const snapshot = readSnapshot(question.questionSnapshot);
+  if (snapshot.questionType === 'LAB') return question.labSession?.changed ?? false;
   return snapshot.questionType === 'DRAG_AND_DROP'
     ? readPairs(question.response).length > 0
     : readStringArray(question.selectedOptionLabels).length > 0;
 }
 
-export function evaluateAttemptQuestion(question: ExamAttemptQuestion): boolean {
+/** Share of the item's single point: theory is all or nothing, labs use their closed session's grade. */
+export function earnedFraction(question: AttemptQuestion): number {
+  if (readSnapshot(question.questionSnapshot).questionType !== 'LAB') return evaluateAttemptQuestion(question) ? 1 : 0;
+  return question.labSession?.status === 'COMPLETED' ? question.labSession.fraction ?? 0 : 0;
+}
+
+export function evaluateAttemptQuestion(question: AttemptQuestion): boolean {
   const snapshot = readSnapshot(question.questionSnapshot);
+  if (snapshot.questionType === 'LAB') return question.labSession?.status === 'COMPLETED' && question.labSession.fraction === 1;
   if (snapshot.questionType === 'DRAG_AND_DROP') {
     return scoreDragDrop(readPairs(question.correctAnswersSnapshot), readPairs(question.response));
   }
@@ -131,9 +167,10 @@ function attemptImageUrl(attemptId: string, attemptQuestionId: string, kind: 'ex
   return `/api/exams/${attemptId}/questions/${attemptQuestionId}/${kind}`;
 }
 
-export function toActiveQuestionDto(question: ExamAttemptQuestion, locked = false): ExamQuestionDTO {
+export function toActiveQuestionDto(question: AttemptQuestion, locked = false): ExamQuestionDTO {
   const snapshot = readSnapshot(question.questionSnapshot);
   const domain = snapshot.domain ?? null;
+  const lab = snapshot.questionType === 'LAB';
   const dragDrop: DragDropDefinitionDTO | null = snapshot.dragDrop
     ? { mode: snapshot.dragDrop.mode, items: snapshot.dragDrop.items, targets: snapshot.dragDrop.targets }
     : null;
@@ -142,9 +179,10 @@ export function toActiveQuestionDto(question: ExamAttemptQuestion, locked = fals
     position: question.position,
     questionText: snapshot.questionText,
     questionType: snapshot.questionType,
-    topicId: snapshot.topicId ?? null,
-    topicName: snapshot.topicName ?? null,
-    dayNumber: snapshot.dayNumber ?? null,
+    topicId: lab ? null : snapshot.topicId ?? null,
+    // The course topic of a lab would hint at its solution while the exam runs.
+    topicName: lab ? null : snapshot.topicName ?? null,
+    dayNumber: lab ? null : snapshot.dayNumber ?? null,
     domain,
     domainLabel: domain ? CCNA_DOMAIN_LABELS[domain as CcnaDomainKey] ?? domain : null,
     codeBlock: snapshot.codeBlock ?? null,
@@ -156,10 +194,23 @@ export function toActiveQuestionDto(question: ExamAttemptQuestion, locked = fals
     dragDropResponse: readPairs(question.response),
     answered: isAnswered(question),
     locked,
+    labSessionId: question.labSession?.id ?? null,
   };
 }
 
-export function toReviewQuestionDto(question: ExamAttemptQuestion): ExamReviewQuestionDTO {
+function labReview(question: AttemptQuestion, title: string): ExamReviewQuestionDTO['lab'] {
+  const session = question.labSession;
+  if (!session) return null;
+  const grade = session.grade as LabGrade | null;
+  return {
+    title,
+    fraction: session.fraction ?? 0,
+    timeSeconds: session.openedAt && session.completedAt ? Math.max(0, Math.round((session.completedAt.getTime() - session.openedAt.getTime()) / 1000)) : 0,
+    objectives: (grade?.objectives ?? []).map((objective) => ({ title: objective.title, passed: objective.passed, earned: objective.earned, points: objective.weight })),
+  };
+}
+
+export function toReviewQuestionDto(question: AttemptQuestion): ExamReviewQuestionDTO {
   const snapshot = readSnapshot(question.questionSnapshot);
   const dragDropQuestion = snapshot.questionType === 'DRAG_AND_DROP';
   return {
@@ -169,6 +220,11 @@ export function toReviewQuestionDto(question: ExamAttemptQuestion): ExamReviewQu
     explanation: question.explanationSnapshot,
     referencesText: snapshot.referencesText ?? null,
     isCorrect: question.isCorrect === true,
+    earned: question.earnedFraction ?? (question.isCorrect === true ? 1 : 0),
+    lab: snapshot.questionType === 'LAB' ? labReview(question, snapshot.labTitle ?? 'Lab') : null,
+    topicId: snapshot.topicId ?? null,
+    topicName: snapshot.topicName ?? null,
+    dayNumber: snapshot.dayNumber ?? null,
     source: snapshot.sourceExam || snapshot.externalId
       ? { externalId: snapshot.externalId ?? null, exam: snapshot.sourceExam ?? null, questionNumber: snapshot.sourceQuestionNumber ?? null }
       : null,

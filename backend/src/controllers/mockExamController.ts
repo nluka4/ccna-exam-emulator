@@ -6,7 +6,9 @@ import { MOCK_MAX_QUESTIONS, mockExamService } from '../services/mock/mockExamSe
 import { submitAnswerSchema, uuidSchema } from '../validators/examValidators';
 
 export const questionCountSchema = z.coerce.number().int().min(1).max(MOCK_MAX_QUESTIONS);
-const startMockSchema = z.object({ questionCount: questionCountSchema }).strict();
+const labCountSchema = z.coerce.number().int().min(0).max(100);
+const fits = (value: { questionCount: number; labCount?: number }) => (value.labCount ?? 0) <= value.questionCount;
+const startMockSchema = z.object({ questionCount: questionCountSchema, labCount: labCountSchema.optional() }).strict().refine(fits, { message: 'labCount cannot exceed questionCount', path: ['labCount'] });
 const positionSchema = z.coerce.number().int().min(1).max(MOCK_MAX_QUESTIONS);
 const advanceSchema = z.object({
   fromPosition: positionSchema,
@@ -16,11 +18,11 @@ const advanceSchema = z.object({
 export const mockExamController = {
   availability: asyncHandler(async (req: Request, res: Response) => {
     const questionCount = questionCountSchema.parse(req.query.questionCount ?? env.MOCK_EXAM_DEFAULT_QUESTIONS);
-    res.json({ success: true, data: await mockExamService.availability(questionCount) });
+    res.json({ success: true, data: await mockExamService.availability(questionCount, req.query.labCount === undefined ? undefined : labCountSchema.parse(req.query.labCount)) });
   }),
   start: asyncHandler(async (req: Request, res: Response) => {
     const body = startMockSchema.parse(req.body);
-    res.status(201).json({ success: true, data: await mockExamService.start(body.questionCount) });
+    res.status(201).json({ success: true, data: await mockExamService.start(body.questionCount, body.labCount) });
   }),
   active: asyncHandler(async (_req: Request, res: Response) => {
     res.json({ success: true, data: await mockExamService.getActive() });

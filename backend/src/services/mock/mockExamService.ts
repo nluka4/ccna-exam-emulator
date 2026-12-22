@@ -1,10 +1,11 @@
 import { env } from '../../config/env';
 import { logger } from '../../config/logger';
 import { examRepository, StoredAttempt } from '../../repositories/examRepository';
+import { labRepository } from '../../repositories/labRepository';
 import { questionRepository, QuestionWithRelations } from '../../repositories/questionRepository';
 import { AppError, NotFoundError } from '../../types/api';
 import { CCNA_DOMAINS, CcnaDomainKey, isCcnaDomain } from '../../utils/ccnaDomains';
-import { buildSnapshot, toActiveQuestionDto } from '../exam/attemptSnapshots';
+import { buildLabSnapshot, buildSnapshot, toActiveQuestionDto } from '../exam/attemptSnapshots';
 import {
   AnswerSubmission,
   finalizeAttempt,
@@ -14,7 +15,8 @@ import {
   toAttemptDto,
 } from '../examService';
 import { mockReasonsFor } from '../questionService';
-import { checkAvailability, computeQuotas, selectByQuota } from './blueprint';
+import { finalizeExpiredLabs } from '../labs/labService';
+import { allocateLabs, checkAvailability, computeQuotas, DomainQuotas, recommendLabCount, selectByQuota, spreadLabs } from './blueprint';
 
 export const MOCK_MAX_QUESTIONS = 500;
 
@@ -29,7 +31,16 @@ export async function loadEligiblePools() {
   return pools;
 }
 
-export function countPools(pools: Record<CcnaDomainKey, QuestionWithRelations[]>) {
+/**
+ * Verified labs by reviewed primary domain. They have their own readiness path: a lab needs
+ * a validated, solvable definition, not an answer key, and choice questions are unaffected.
+ */
+export async function loadLabPools() {
+  const labs = await labRepository.findReady();
+  return Object.fromEntries(CCNA_DOMAINS.map((domain) => [domain, labs.filter((lab) => lab.domain === domain)])) as Record<CcnaDomainKey, typeof labs>;
+}
+
+export function countPools(pools: Record<CcnaDomainKey, unknown[]>) {
   return Object.fromEntries(CCNA_DOMAINS.map((domain) => [domain, pools[domain].length])) as Record<CcnaDomainKey, number>;
 }
 
@@ -61,16 +72,18 @@ async function loadMock(attemptId: string) {
 
 export const mockExamService = {
   defaults() {
-    return { durationMinutes: env.MOCK_EXAM_MINUTES, defaultQuestionCount: env.MOCK_EXAM_DEFAULT_QUESTIONS, maxQuestionCount: MOCK_MAX_QUESTIONS };
+    return { durationMinutes: env.MOCK_EXAM_MINUTES, defaultQuestionCount: env.MOCK_EXAM_DEFAULT_QUESTIONS, defaultLabCount: env.MOCK_EXAM_DEFAULT_LABS, maxQuestionCount: MOCK_MAX_QUESTIONS };
   },
 
-  async availability(questionCount: number) {
-    const pools = await loadEligiblePools();
-    return { ...mockExamService.defaults(), ...checkAvailability(questionCount, countPools(pools)) };
+  /** Without `labCount` the recommended number of labs for this length is evaluated. */
+  async availability(questionCount: number, labCount?: number) {
+    const [theory, labs] = (await Promise.all([loadEligiblePools(), loadLabPools()])).map(countPools) as [DomainQuotas, DomainQuotas];
+    const recommendedLabCount = recommendLabCount(questionCount, theory, labs, env.MOCK_EXAM_DEFAULT_LABS);
+    return { ...mockExamService.defaults(), recommendedLabCount, ...checkAvailability(questionCount, theory, labs, labCount ?? recommendedLabCount) };
   },
 
   /** Starts a timed mock. Quotas and eligibility are enforced here, never trusted from the client. */
-  async start(questionCount: number) {
+  async start(questionCount: number, labCount = 0) {
     const running = await examRepository.findLatestInProgress('MOCK');
     if (running) {
       const current = isExpired(running) ? await finalizeAttempt(running.id) : running;
@@ -79,20 +92,28 @@ export const mockExamService = {
       }
     }
 
-    const pools = await loadEligiblePools();
-    const availability = checkAvailability(questionCount, countPools(pools));
+    const [pools, labPools] = await Promise.all([loadEligiblePools(), loadLabPools()]);
+    const theory = countPools(pools);
+    const labs = countPools(labPools);
+    const availability = checkAvailability(questionCount, theory, labs, labCount);
     if (!availability.feasible) {
       throw new AppError(
         'INSUFFICIENT_QUESTIONS',
-        `The question bank cannot fill a ${questionCount}-question mock. The largest feasible count is ${availability.largestFeasibleCount}.`,
+        `The question bank cannot fill a ${questionCount}-question mock${labCount > 0 ? ` with ${labCount} lab${labCount === 1 ? '' : 's'}` : ''}. ${availability.problem ?? ''} The largest feasible count is ${availability.largestFeasibleCount}.`,
         422,
         availability,
       );
     }
 
     const quotas = computeQuotas(questionCount);
-    const selected = selectByQuota(pools, quotas);
-    const snapshots = selected.map((question, index) => buildSnapshot(question, index + 1, true));
+    const labQuotas = allocateLabs(labCount, quotas, theory, labs);
+    const theoryQuotas = Object.fromEntries(CCNA_DOMAINS.map((domain) => [domain, quotas[domain] - labQuotas[domain]])) as DomainQuotas;
+    type Item = { question: QuestionWithRelations } | { lab: (typeof labPools)[CcnaDomainKey][number] };
+    const sequence = spreadLabs<Item>(
+      selectByQuota(pools, theoryQuotas).map((question) => ({ question })),
+      selectByQuota(labPools, labQuotas).map((lab) => ({ lab })),
+    );
+    const snapshots = sequence.map((item, index) => ('lab' in item ? buildLabSnapshot(item.lab, index + 1) : buildSnapshot(item.question, index + 1, true)));
     const startedAt = new Date();
     const attempt = await examRepository.createAttempt({
       mode: 'MOCK',
@@ -177,6 +198,7 @@ export async function finalizeExpiredAttempts(now = new Date()) {
       logger.error('Could not finalize expired exam attempt', { attemptId: id, error: error instanceof Error ? error.message : String(error) });
     }
   }
+  await finalizeExpiredLabs(now);
   return expired.length;
 }
 
