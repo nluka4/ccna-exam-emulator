@@ -33,7 +33,7 @@ const checkSchema: z.ZodType<Check> = z.lazy(() => z.discriminatedUnion('kind', 
   z.object({ ...checkBase, kind: z.literal('aclShape'), device, acl: z.string(), sequences: z.array(z.number().int()) }).strict(),
   z.object({ ...checkBase, kind: z.literal('aclPermits'), device, acl: z.string(), source: z.string(), expect: z.boolean() }).strict(),
   z.object({ ...checkBase, kind: z.literal('ntp'), device, stratum: z.number().int(), reference: z.string().optional(), authenticated: z.boolean().optional() }).strict(),
-  z.object({ ...checkBase, kind: z.literal('ssh'), device, version: z.literal(2), modulus: z.number().int().optional(), domain: z.string().optional() }).strict(),
+  z.object({ ...checkBase, kind: z.literal('ssh'), device, version: z.literal(2).optional(), modulus: z.number().int().optional(), domain: z.string().optional() }).strict(),
   z.object({ ...checkBase, kind: z.literal('login'), device, line: z.string(), username: z.string(), password: z.string() }).strict(),
   z.object({ ...checkBase, kind: z.literal('discovery'), device, port, protocol: z.enum(['cdp', 'lldp']), enabled: z.boolean() }).strict(),
   z.object({ ...checkBase, kind: z.literal('portSecurity'), device, port, maximum: z.number().int(), violation: z.enum(['shutdown', 'restrict', 'protect']) }).strict(),
@@ -44,6 +44,11 @@ const checkSchema: z.ZodType<Check> = z.lazy(() => z.discriminatedUnion('kind', 
   z.object({ ...checkBase, kind: z.literal('unchanged'), devices: z.array(device).min(1), allow: z.array(z.string()).default([]) }).strict(),
   /** Runs `then` on a clone after the given failures. */
   z.object({ ...checkBase, kind: z.literal('failure'), shut: z.array(z.tuple([device, port])).min(1), then: z.array(checkSchema).min(1) }).strict(),
+  /** Every OSPF router restarts at once: who wins the election on merit? */
+  z.object({ ...checkBase, kind: z.literal('reelection'), roles: z.array(z.tuple([device, port, z.enum(['DR', 'BDR', 'DROTHER'])])).min(1) }).strict(),
+  z.object({ ...checkBase, kind: z.literal('ipv6Address'), device, port, address: z.string() }).strict(),
+  /** Last usable address of any /length subnet inside `network`, reachable from the listed devices. */
+  z.object({ ...checkBase, kind: z.literal('lastUsable'), device, port, network: z.string(), length: z.number().int(), reachableFrom: z.array(device).default([]) }).strict(),
   z.object({ ...checkBase, kind: z.literal('anyOf'), checks: z.array(checkSchema).min(2) }).strict(),
 ]) as unknown as z.ZodType<Check>);
 
@@ -66,7 +71,7 @@ export type Check =
   | (CheckInput & { kind: 'aclShape'; device: string; acl: string; sequences: number[] })
   | (CheckInput & { kind: 'aclPermits'; device: string; acl: string; source: string; expect: boolean })
   | (CheckInput & { kind: 'ntp'; device: string; stratum: number; reference?: string; authenticated?: boolean })
-  | (CheckInput & { kind: 'ssh'; device: string; version: 2; modulus?: number; domain?: string })
+  | (CheckInput & { kind: 'ssh'; device: string; version?: 2; modulus?: number; domain?: string })
   | (CheckInput & { kind: 'login'; device: string; line: string; username: string; password: string })
   | (CheckInput & { kind: 'discovery'; device: string; port: string; protocol: 'cdp' | 'lldp'; enabled: boolean })
   | (CheckInput & { kind: 'portSecurity'; device: string; port: string; maximum: number; violation: string })
@@ -75,6 +80,9 @@ export type Check =
   | (CheckInput & { kind: 'saved'; device: string })
   | (CheckInput & { kind: 'unchanged'; devices: string[]; allow: string[] })
   | (CheckInput & { kind: 'failure'; shut: Array<[string, string]>; then: Check[] })
+  | (CheckInput & { kind: 'reelection'; roles: Array<[string, string, string]> })
+  | (CheckInput & { kind: 'ipv6Address'; device: string; port: string; address: string })
+  | (CheckInput & { kind: 'lastUsable'; device: string; port: string; network: string; length: number; reachableFrom: string[] })
   | (CheckInput & { kind: 'anyOf'; checks: Check[] });
 
 const objectiveSchema = z.object({
@@ -122,7 +130,7 @@ export const labDefinitionSchema = z.object({
   topology: z.object({
     width: z.number().default(800),
     height: z.number().default(480),
-    nodes: z.array(z.object({ id: z.string(), ...position, label: z.string().optional(), note: z.string().optional() }).strict()).min(1),
+    nodes: z.array(z.object({ id: z.string(), ...position, label: z.string().optional(), note: z.string().optional(), icon: z.enum(['router', 'switch', 'host', 'server', 'cloud']).optional() }).strict()).min(1),
     /** Which cable ends show their interface name; other links stay unlabelled. */
     labels: z.enum(['none', 'all']).default('none'),
     areas: z.array(z.object({ label: z.string(), ...position, rx: z.number(), ry: z.number() }).strict()).default([]),

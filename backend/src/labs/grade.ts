@@ -1,9 +1,9 @@
 import { aclPermits, connect, dhcpOffer, freshNet, ftpPassive, ntpStatus, ping, ping6, resolveName, toAddress } from './engine/traffic';
 import { authenticate } from './engine/cli/exec';
 import { buildState, cloneState } from './engine/engine';
-import { formatIp, ip, networkOf, parseIp6, parseVlanList, splitPrefix, wildcardMatch } from './engine/ip';
+import { formatIp, formatIp6, ip, isLinkLocal, maskLength, networkOf, parseIp6, parseVlanList, splitPrefix, wildcardMatch } from './engine/ip';
 import { allows, bridgePriority, key } from './engine/l2';
-import { lookup, Net, settleOspf } from './engine/l3';
+import { addresses6, Net, settleOspf } from './engine/l3';
 import { Config, DeviceState, isIos, LabState } from './engine/types';
 import { Check, LabDefinition, LabObjective } from './definition';
 
@@ -35,6 +35,14 @@ export function unexpectedChanges(initial: Config, current: Config, allow: strin
   const permitted = (path: string) => { const steps = path.split(' > '); return patterns.some((pattern) => pattern.length <= steps.length && pattern.every((step, index) => step === '*' || step === steps[index])); };
   const empty = (value: string | undefined) => value === undefined || value === '{}' || value === '[]';
   return [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path) && !(empty(before.get(path)) && empty(after.get(path))) && !permitted(path));
+}
+
+/** A link-local next hop is equivalent when it belongs to the interface that owns the wanted address. */
+function sameHop(state: LabState, actual: string | undefined, wanted: string, family: string): boolean {
+  if (actual === wanted) return true;
+  const value = family === 'ipv6' && actual ? parseIp6(actual) : null;
+  if (value === null || !isLinkLocal(value)) return false;
+  return Object.values(state.devices).some((device) => Object.keys(device.config.interfaces).some((port) => { const list = addresses6(device, port); return list.some((item) => item.address === value) && list.some((item) => formatIp6(item.address) === wanted); }));
 }
 
 interface Scope { state: LabState; initial: LabState; net: Net }
@@ -140,7 +148,7 @@ function run(check: Check, scope: Scope): CheckResult {
     }
     case 'staticRoute': {
       const list = dev(check.device).config[check.family === 'ipv6' ? 'routes6' : 'routes'].filter((item) => item.prefix === check.prefix);
-      const passed = list.some((item) => (check.nextHop ? item.nextHop === check.nextHop && (!check.nextHopOnly || !item.exitInterface) : !item.nextHop) && (!check.exitInterface || item.exitInterface === check.exitInterface) && (item.distance ?? 1) === check.distance);
+      const passed = list.some((item) => (check.nextHop ? sameHop(state, item.nextHop, check.nextHop, check.family) && (!check.nextHopOnly || !item.exitInterface) : !item.nextHop) && (!check.exitInterface || item.exitInterface === check.exitInterface) && (item.distance ?? 1) === check.distance);
       return result(passed, `${check.device} static route ${check.prefix}`, `via ${[check.exitInterface, check.nextHop].filter(Boolean).join(' ')}, distance ${check.distance}`, list.map((item) => `via ${[item.exitInterface, item.nextHop].filter(Boolean).join(' ')}, distance ${item.distance ?? 1}`).join('; ') || 'not configured');
     }
     case 'translation': {
@@ -168,8 +176,8 @@ function run(check: Check, scope: Scope): CheckResult {
     case 'ssh': {
       const device = dev(check.device);
       const modulus = device.runtime.rsaModulus;
-      const passed = Boolean(modulus) && modulus! >= 768 && device.config.sshVersion === 2 && (!check.modulus || modulus === check.modulus) && (!check.domain || device.config.domainName?.toLowerCase() === check.domain.toLowerCase());
-      return result(passed, `${check.device} SSH server`, `SSH version 2${check.modulus ? `, ${check.modulus}-bit RSA key` : ''}${check.domain ? `, domain ${check.domain}` : ''}`, `${device.config.sshVersion ? `version ${device.config.sshVersion}` : 'version not restricted'}, ${modulus ? `${modulus}-bit key` : 'no RSA key'}, domain ${device.config.domainName ?? 'not set'}`);
+      const passed = Boolean(modulus) && (!check.version || (modulus! >= 768 && device.config.sshVersion === 2)) && (!check.modulus || modulus === check.modulus) && (!check.domain || device.config.domainName?.toLowerCase() === check.domain.toLowerCase());
+      return result(passed, `${check.device} SSH server`, [check.version && 'SSH version 2 only', check.modulus && `${check.modulus}-bit RSA key`, check.domain && `domain ${check.domain}`].filter(Boolean).join(', ') || 'RSA key present', `${device.config.sshVersion ? `version ${device.config.sshVersion}` : 'version not restricted'}, ${modulus ? `${modulus}-bit key` : 'no RSA key'}, domain ${device.config.domainName ?? 'not set'}`);
     }
     case 'login': {
       const good = authenticate(dev(check.device), check.line, check.username, check.password);
@@ -224,6 +232,26 @@ function run(check: Check, scope: Scope): CheckResult {
       settleOspf(clone);
       const inner = check.then.map((item) => run(item, { state: clone, initial, net: freshNet(clone) }));
       return result(inner.every((item) => item.passed), `If ${check.shut.map(([device, port]) => `${device} ${port}`).join(' and ')} fails`, inner.map((item) => `${item.label}: ${item.required}`).join('; '), inner.map((item) => `${item.label}: ${item.actual}`).join('; '));
+    }
+    case 'reelection': {
+      const clone = cloneState(state);
+      for (const device of Object.values(clone.devices)) Object.assign(device.runtime, { ospfRole: {}, ospfRid: {} });
+      settleOspf(clone);
+      const roles = check.roles.map(([device, port, role]) => ({ device, role, actual: clone.devices[device]!.runtime.ospfRole[port] ?? 'not participating' }));
+      return result(roles.every((item) => item.actual === item.role), 'Election after every router restarts', roles.map((item) => `${item.device} ${item.role}`).join(', '), roles.map((item) => `${item.device} ${item.actual}`).join(', '));
+    }
+    case 'ipv6Address': {
+      const list = addresses6(dev(check.device), check.port).filter((item) => !item.linkLocal).map((item) => `${formatIp6(item.address)}/${item.length}`);
+      return result(list.length === 1 && list[0] === check.address, `${check.device} ${check.port} IPv6 address`, check.address, list.join(', ') || 'no global address');
+    }
+    case 'lastUsable': {
+      const address = dev(check.device).config.interfaces[check.port]?.ip;
+      const size = 2 ** (32 - check.length);
+      const outer = splitPrefix(check.network);
+      const value = address ? ip(address.address) : 0;
+      const correct = Boolean(address) && maskLength(address!.mask) === check.length && networkOf(value, outer.length) === outer.network && value % size === size - 2;
+      const unreachable = correct ? check.reachableFrom.filter((from) => !ping(cloneState(state), net, from, address!.address).ok) : [];
+      return result(correct && unreachable.length === 0, `${check.device} ${check.port} address`, `last usable address of a /${check.length} subnet in ${check.network}${check.reachableFrom.length ? `, reachable from ${check.reachableFrom.join(' and ')}` : ''}`, address ? `${address.address} ${address.mask}${unreachable.length ? `, not reachable from ${unreachable.join(' and ')}` : ''}` : 'no address');
     }
     case 'anyOf': {
       const inner = check.checks.map((item) => run(item, scope));

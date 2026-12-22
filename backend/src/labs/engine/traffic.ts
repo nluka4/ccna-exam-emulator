@@ -84,6 +84,9 @@ function neighbour(state: LabState, net: Net, device: string, port: string, addr
   const domain = broadcastDomain(state, net.l2, device, port);
   const direct = domain.find((end) => addressOf(state.devices[end.device]!, end.port)?.address === address && l3Up(state, net.l2, state.devices[end.device]!, end.port));
   if (direct) return direct;
+  // A router answers for the inside global addresses it translates.
+  const translator = domain.find((end) => { const cfg = state.devices[end.device]!.config; return cfg.interfaces[end.port]?.nat === 'outside' && (cfg.natStatic.some((item) => item.global === address) || Object.values(cfg.natPools).some((pool) => ip(address) >= ip(pool.start) && ip(address) <= ip(pool.end))); });
+  if (translator) return translator;
   if (!proxyFor) return null;
   // Exit-interface routes rely on proxy ARP (Ethernet) or on the single peer (serial).
   return domain.find((end) => {

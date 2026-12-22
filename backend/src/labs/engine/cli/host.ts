@@ -5,7 +5,7 @@ import { DeviceState, LabState } from '../types';
 
 export const HOST_COMMANDS: Array<[string, string]> = [
   ['ipconfig', 'Show addressing (also /all, /release, /renew)'], ['ping <host>', 'Test reachability by address or name'], ['tracert <host>', 'List the routers on the path'],
-  ['nslookup <name>', 'Query the DNS server'], ['http <host>', 'Open a web page (TCP port 80)'], ['ftp <host>', 'Transfer a file with passive FTP'], ['arp', 'Show this host\'s gateway'], ['cls', 'Clear the screen'],
+  ['nslookup <name>', 'Query the DNS server'], ['http <host>', 'Open a web page (TCP port 80)'], ['ftp <host>', 'Transfer a file with passive FTP'], ['ssh <host>', 'Test an SSH connection (TCP port 22)'], ['telnet <host>', 'Test a Telnet connection (TCP port 23)'], ['arp', 'Show this host\'s gateway'], ['cls', 'Clear the screen'],
 ];
 
 /** Command prompt of an end host. Hosts are diagnostic tools here: their settings come from the lab. */
@@ -72,6 +72,14 @@ export function runHost(state: LabState, device: DeviceState, net: () => Net, li
       if ('error' in found) return found.error;
       const result = ftpPassive(state, net(), device.id, found.address);
       return result.ok ? [`Connected to ${found.address} port 21`, '227 Entering Passive Mode', '226 Transfer complete'] : [`FTP ${result.stage} connection to ${found.address} failed: ${result.reason}`];
+    }
+    case 'ssh': case 'telnet': {
+      const name = target.split('@').pop() ?? '';
+      if (!name) return [`Usage: ${command.toLowerCase()} <address or name>`];
+      const found = toAddress(state, net(), device.id, name);
+      if (!found.address) return [`Could not find host ${name} (${found.reason}).`];
+      const result = connect(state, net(), device.id, found.address, command.toLowerCase() === 'ssh' ? 22 : 23);
+      return [result.ok ? `Connected to ${found.address}: login prompt received` : `Connection to ${found.address} failed: ${result.reason}`];
     }
     case 'arp': return [device.host?.gateway || device.runtime.lease?.gateway ? `Default gateway ${device.runtime.lease?.gateway ?? device.host?.gateway}` : 'No gateway configured'];
     default: return [`'${command}' is not a command on this host. Type help for the list.`];
