@@ -10,6 +10,8 @@ export const statisticsRepository = {
         completedAt: true,
         totalQuestions: true,
         correctAnswers: true,
+        earnedPoints: true,
+        labCount: true,
         missedAnswers: true,
         percentage: true,
         score: true,

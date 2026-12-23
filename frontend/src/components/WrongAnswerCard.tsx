@@ -1,4 +1,9 @@
 import { useState } from 'react';
+import { ApiRequestError } from '../api/client';
+import { labsApi } from '../api/labs';
+import { LabReview, percent } from '../labs/LabReview';
+import { formatDuration } from '../labs/terminalLogic';
+import { LabSession } from '../labs/types';
 import { ExamReviewQuestion } from '../types';
 import { assetUrl } from '../utils/ccna';
 import { RichText } from './CodeBlock';
@@ -8,6 +13,7 @@ import { QuestionPicture } from './QuestionPicture';
 /** Completed-attempt review of one question, including answer images when available. */
 export function WrongAnswerCard({ question }: { question: ExamReviewQuestion }) {
   const [showImages, setShowImages] = useState(false);
+  if (question.questionType === 'LAB') return <LabResultCard question={question} />;
   const selected = question.selectedOptionLabels;
   const unanswered = !question.answered;
   const answerImage = assetUrl(question.answerImageUrl);
@@ -39,6 +45,32 @@ export function WrongAnswerCard({ question }: { question: ExamReviewQuestion }) 
         <button type="button" onClick={() => setShowImages((value) => !value)} className="text-sm font-semibold text-brand-400 hover:text-brand-300">{showImages ? 'Hide images' : answerImage ? 'Show answer image' : 'Show original question image'}</button>
         {showImages && <div className="mt-3 space-y-3">{answerImage && <img src={answerImage} alt="Answer image" className="max-w-full rounded-xl border border-ink-600 bg-white" />}{questionImage && <details><summary className="cursor-pointer text-xs text-slate-400">Original question image</summary><img src={questionImage} alt="Original question" className="mt-2 max-w-full rounded-xl border border-ink-600 bg-white" /></details>}</div>}
       </div>}
+    </div>
+  );
+}
+
+/** A lab inside a completed mock: partial credit first, the full review on request. */
+function LabResultCard({ question }: { question: ExamReviewQuestion }) {
+  const [session, setSession] = useState<LabSession | null>(null);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const lab = question.lab;
+  const missed = lab?.objectives.filter((objective) => !objective.passed) ?? [];
+
+  async function toggle() {
+    setOpen(!open); setError(null);
+    if (open || session || !question.labSessionId) return;
+    try { setSession(await labsApi.get(question.labSessionId)); }
+    catch (err) { setError(err instanceof ApiRequestError ? err.message : 'The lab review could not be loaded'); }
+  }
+  return (
+    <div className={`rounded-2xl border p-5 ${question.isCorrect ? 'border-brand-800/50 bg-brand-950/10' : (question.earned ?? 0) > 0 ? 'border-amber-700/50 bg-amber-950/10' : 'border-red-900/70 bg-red-950/20'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>Question {question.position} · Lab{!question.answered && <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-300">Not attempted</span>}</span><span>{question.domainLabel}{question.source?.exam && ` · ${question.source.exam} Q${question.source.questionNumber ?? '?'}`}</span></div>
+      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3"><h3 className="font-bold text-white">{lab?.title ?? 'Lab'}</h3><span className="text-sm text-slate-300"><strong className="text-white">{percent(question.earned ?? 0)}</strong> of 1 point{lab && ` · ${formatDuration(lab.timeSeconds)}`}</span></div>
+      {missed.length > 0 && <div className="mt-3 text-sm"><p className="text-slate-500">Missed requirements</p><ul className="mt-1 list-disc space-y-0.5 pl-5 text-slate-300">{missed.map((objective) => <li key={objective.title}>{objective.title}</li>)}</ul></div>}
+      {lab?.withheld ? <p className="mt-3 text-sm text-slate-500">The lab review opens again when the running mock exam ends.</p> : <button type="button" onClick={() => void toggle()} aria-expanded={open} className="mt-4 text-sm font-semibold text-brand-400 hover:text-brand-300">{open ? 'Hide the lab review' : 'Show the lab review and solution'}</button>}
+      {open && error && <p className="mt-3 text-sm text-red-300">{error}</p>}
+      {open && session?.review && <div className="mt-4 border-t border-ink-700 pt-4"><LabReview review={session.review} history={session.history} /></div>}
     </div>
   );
 }

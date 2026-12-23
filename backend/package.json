@@ -12,6 +12,7 @@
     "prisma:migrate": "prisma migrate deploy",
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
+    "labs": "tsx src/labs/cli.ts",
     "test": "vitest run",
     "test:db": "vitest run tests/*.db.test.ts",
     "test:watch": "vitest"

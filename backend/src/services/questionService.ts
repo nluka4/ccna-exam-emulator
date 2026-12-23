@@ -90,7 +90,7 @@ export function toQuestionDto(question: QuestionWithRelations, lockedByActiveAtt
       : null,
     codeBlock: question.codeBlock,
     referencesText: hide ? null : question.referencesText,
-    rawOptions: question.questionType === 'LAB' || !hide ? question.rawOptions : null,
+    rawOptions: hide ? null : question.rawOptions,
     rawCorrectAnswer: hide ? null : question.rawCorrectAnswer,
     answerKnown: question.answerKnown,
     dragDrop: dragDrop
@@ -108,7 +108,7 @@ export function toQuestionDto(question: QuestionWithRelations, lockedByActiveAtt
       answer: hide ? null : imageUrl(question, 'answer'),
       exhibit: imageUrl(question, 'exhibit'),
       /** The question page without its "N/74 title" header: safe to show at any time. */
-      picture: imageUrl(question, 'picture'),
+      picture: hide && question.questionType === 'LAB' ? null : imageUrl(question, 'picture'),
     },
     exhibitRequired: question.exhibitRequired,
     exhibitApprovedAt: question.exhibitApprovedAt,
@@ -142,12 +142,13 @@ export const questionService = {
   /**
    * The untouched original (its header can name the answer) and the answer picture are
    * refused while the question is part of an exam in progress. Approved exhibits and the
-   * header-free question picture are always available.
+   * header-free question picture are always available, except for labs: their page holds
+   * the whole imported task.
    */
   async getQuestionImage(id: string, kind: QuestionImageKind) {
     const question = await questionRepository.findById(id);
     if (!question) throw new NotFoundError(`Question ${id} was not found`);
-    if (kind === 'question' || kind === 'answer') {
+    if (kind === 'question' || kind === 'answer' || question.questionType === 'LAB') {
       const locked = await questionRepository.findIdsInActiveAttempts([id]);
       if (locked.has(id)) throw new AppError('ANSWER_LOCKED', 'This question is part of an exam in progress; its images are hidden until the exam ends', 403);
     }

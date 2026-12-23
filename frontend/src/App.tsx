@@ -11,6 +11,9 @@ import { StatisticsPage } from './pages/StatisticsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { MockSetupPage } from './pages/MockSetupPage';
 import { MockExamPage } from './pages/MockExamPage';
+import { LabsPage } from './pages/LabsPage';
+import { LabStartPage } from './pages/LabStartPage';
+import { LabSessionPage } from './pages/LabSessionPage';
 
 export default function App() {
   return (
@@ -27,6 +30,9 @@ export default function App() {
         <Route path="/mock" element={<MockSetupPage />} />
         <Route path="/mock/:examId" element={<MockExamPage />} />
         <Route path="/mock/:examId/results" element={<ExamResultsPage backTo="/mock" />} />
+        <Route path="/labs" element={<LabsPage />} />
+        <Route path="/labs/:labId" element={<LabStartPage />} />
+        <Route path="/labs/session/:sessionId" element={<LabSessionPage />} />
         <Route path="/statistics" element={<StatisticsPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

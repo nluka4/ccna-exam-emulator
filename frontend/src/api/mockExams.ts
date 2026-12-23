@@ -2,12 +2,12 @@ import { apiClient } from './client';
 import { AnswerSubmission, MockAvailability, MockState } from '../types';
 
 export const mockExamsApi = {
-  async availability(questionCount: number): Promise<MockAvailability> {
-    const response = await apiClient.get('/mock-exams/availability', { params: { questionCount } });
+  async availability(questionCount: number, labCount?: number): Promise<MockAvailability> {
+    const response = await apiClient.get('/mock-exams/availability', { params: { questionCount, labCount } });
     return response.data.data;
   },
-  async start(questionCount: number): Promise<MockState> {
-    const response = await apiClient.post('/mock-exams', { questionCount });
+  async start(questionCount: number, labCount: number): Promise<MockState> {
+    const response = await apiClient.post('/mock-exams', { questionCount, labCount });
     return response.data.data;
   },
   async active(): Promise<MockState | null> {

@@ -1,5 +1,6 @@
 import { questionRepository } from '../repositories/questionRepository';
 import { examRepository, StoredAttempt } from '../repositories/examRepository';
+import { labRepository } from '../repositories/labRepository';
 import { topicRepository } from '../repositories/topicRepository';
 import { env } from '../config/env';
 import { resolveAssetPath } from '../config/dataPaths';
@@ -12,6 +13,7 @@ import { shuffle } from '../utils/shuffle';
 import { validateDragDropResponse } from './convertedExam/questionParsing';
 import {
   buildSnapshot,
+  earnedFraction,
   evaluateAttemptQuestion,
   isAnswered,
   readOptions,
@@ -28,14 +30,20 @@ export interface DomainResult {
   domain: string;
   label: string;
   total: number;
+  /** Fully correct items. */
   correct: number;
+  /** Points including partial lab credit; absent in results stored before labs existed. */
+  earned?: number;
   answered: number;
   percentage: number;
 }
 
+/** Removes floating-point noise from sums of partial credit. */
+const roundPoints = (value: number) => Number(value.toFixed(6));
+
 /** Per-domain breakdown of a scored attempt (questions without a domain are grouped). */
-export function computeDomainResults(questions: StoredAttempt['questions'], correctness: Map<string, boolean>): DomainResult[] {
-  const results = new Map<string, DomainResult>();
+export function computeDomainResults(questions: StoredAttempt['questions'], correctness: Map<string, boolean>, earned: Map<string, number> = new Map()): DomainResult[] {
+  const results = new Map<string, DomainResult & { earned: number }>();
   for (const question of questions) {
     const domain = readSnapshot(question.questionSnapshot).domain ?? 'UNASSIGNED';
     const entry = results.get(domain) ?? {
@@ -43,17 +51,19 @@ export function computeDomainResults(questions: StoredAttempt['questions'], corr
       label: isCcnaDomain(domain) ? CCNA_DOMAIN_LABELS[domain] : 'Unassigned',
       total: 0,
       correct: 0,
+      earned: 0,
       answered: 0,
       percentage: 0,
     };
     entry.total += 1;
     if (correctness.get(question.id)) entry.correct += 1;
+    entry.earned += earned.get(question.id) ?? (correctness.get(question.id) ? 1 : 0);
     if (isAnswered(question)) entry.answered += 1;
     results.set(domain, entry);
   }
   const order = [...CCNA_DOMAINS, 'UNASSIGNED'] as string[];
   return [...results.values()]
-    .map((entry) => ({ ...entry, percentage: Number(((entry.correct / entry.total) * 100).toFixed(2)) }))
+    .map((entry) => ({ ...entry, earned: roundPoints(entry.earned), percentage: Number(((roundPoints(entry.earned) / entry.total) * 100).toFixed(2)) }))
     .sort((a, b) => order.indexOf(a.domain) - order.indexOf(b.domain));
 }
 
@@ -77,6 +87,8 @@ export function toAttemptDto(attempt: StoredAttempt) {
     autoSubmitted: Boolean(completed && attempt.deadlineAt && attempt.completedAt && attempt.completedAt.getTime() >= attempt.deadlineAt.getTime()),
     correctAnswers: attempt.correctAnswers,
     missedAnswers: attempt.missedAnswers,
+    labCount: attempt.labCount,
+    earnedPoints: completed ? attempt.earnedPoints ?? attempt.correctAnswers : null,
     percentage: attempt.percentage,
     score: attempt.score,
     passed: attempt.passed,
@@ -86,6 +98,12 @@ export function toAttemptDto(attempt: StoredAttempt) {
       ? toReviewQuestionDto(question)
       : toActiveQuestionDto(question, attempt.mode === 'MOCK' && question.position < attempt.currentPosition)),
   };
+}
+
+/** Requirement names can name the solution, so earlier lab results stay closed while a mock with labs runs. */
+export async function withholdLabResults<T extends { questions: ReturnType<typeof toAttemptDto>['questions'] }>(dto: T): Promise<T> {
+  if (!dto.questions.some((question) => 'lab' in question && question.lab) || !(await labRepository.liveMockWithLabs(new Date()))) return dto;
+  return { ...dto, questions: dto.questions.map((question) => ('lab' in question && question.lab ? { ...question, lab: { ...question.lab, objectives: [], withheld: true } } : question)) };
 }
 
 export function isExpired(attempt: Pick<StoredAttempt, 'status' | 'deadlineAt'>, now = new Date()): boolean {
@@ -107,6 +125,7 @@ export interface AnswerSubmission {
 /** Validates a submission against the snapshot and returns the normalized values to store. */
 export function normalizeSubmission(question: StoredAttempt['questions'][number], submission: AnswerSubmission) {
   const snapshot = readSnapshot(question.questionSnapshot);
+  if (snapshot.questionType === 'LAB') throw new ValidationError('Labs are answered at their consoles, not with an answer');
   if (snapshot.questionType === 'DRAG_AND_DROP') {
     if (submission.selectedOptionLabels && submission.selectedOptionLabels.length > 0) {
       throw new ValidationError('Drag-and-drop questions take dragDropResponse, not selectedOptionLabels');
@@ -134,17 +153,19 @@ export function normalizeSubmission(question: StoredAttempt['questions'][number]
   return { selectedOptionLabels: normalized, response: null };
 }
 
-/** Scores every question and closes the attempt. Safe to call repeatedly. */
+/**
+ * Scores every question and closes the attempt exactly once. Runs under the attempt's row
+ * lock, after any open lab has been graded, so late writes cannot slip in between.
+ */
 export async function finalizeAttempt(attemptId: string) {
-  const attempt = await examRepository.findById(attemptId);
-  if (!attempt) throw new NotFoundError(`Exam attempt ${attemptId} was not found`);
-  if (attempt.status === 'COMPLETED') return attempt;
-
-  const questionUpdates = attempt.questions.map((question) => ({ id: question.id, isCorrect: evaluateAttemptQuestion(question) }));
-  const correctAnswers = questionUpdates.filter((question) => question.isCorrect).length;
-  const score = calculateExamScore(correctAnswers, attempt.totalQuestions, env.PASSING_SCORE);
-  const domainResults = computeDomainResults(attempt.questions, new Map(questionUpdates.map((item) => [item.id, item.isCorrect])));
-  const completed = await examRepository.completeAttempt(attemptId, { ...score, questionUpdates, domainResults });
+  const completed = await examRepository.completeAttempt(attemptId, (attempt) => {
+    const questionUpdates = attempt.questions.map((question) => ({ id: question.id, isCorrect: evaluateAttemptQuestion(question), earnedFraction: earnedFraction(question) }));
+    const correctAnswers = questionUpdates.filter((question) => question.isCorrect).length;
+    const earnedPoints = roundPoints(questionUpdates.reduce((sum, question) => sum + question.earnedFraction, 0));
+    const score = calculateExamScore(correctAnswers, attempt.totalQuestions, env.PASSING_SCORE, earnedPoints);
+    const domainResults = computeDomainResults(attempt.questions, new Map(questionUpdates.map((item) => [item.id, item.isCorrect])), new Map(questionUpdates.map((item) => [item.id, item.earnedFraction])));
+    return { ...score, earnedPoints, questionUpdates, domainResults };
+  });
   if (!completed) throw new NotFoundError(`Exam attempt ${attemptId} was not found`);
   return completed;
 }
@@ -196,7 +217,7 @@ export const examService = {
   },
 
   async getAttempt(id: string) {
-    return toAttemptDto(await loadAttemptWithExpiry(id));
+    return withholdLabResults(toAttemptDto(await loadAttemptWithExpiry(id)));
   },
 
   async getActiveAttempt() {

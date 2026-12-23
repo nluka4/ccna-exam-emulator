@@ -124,7 +124,13 @@ export const questionRepository = {
       select: { questionId: true },
       distinct: ['questionId'],
     });
-    return new Set(rows.flatMap((row) => (row.questionId ? [row.questionId] : [])));
+    const ids = new Set(rows.flatMap((row) => (row.questionId ? [row.questionId] : [])));
+    // While a mock with labs runs, every lab is treated alike, so the bank does not show which ones are still to come.
+    if (await prisma.examAttempt.count({ where: { mode: 'MOCK', status: 'IN_PROGRESS', labCount: { gt: 0 } } })) {
+      const labs = await prisma.question.findMany({ where: { questionType: 'LAB', ...(questionIds ? { id: { in: questionIds } } : {}) }, select: { id: true } });
+      labs.forEach((lab) => ids.add(lab.id));
+    }
+    return ids;
   },
 
   update(id: string, data: Prisma.QuestionUpdateInput, options?: Array<{ label: string; text: string; isCorrect: boolean; order: number }>) {

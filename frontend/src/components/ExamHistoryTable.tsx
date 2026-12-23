@@ -15,7 +15,7 @@ export function ExamHistoryTable({ attempts }: { attempts: ExamHistoryItem[] }) 
           <tr key={attempt.id} className="border-b border-ink-700/80 transition hover:bg-ink-700/35">
             <td className="px-3 py-3 text-slate-200">{formatDate(attempt.completedAt)}</td>
             <td className="px-3 py-3">{attempt.mode === 'MOCK' ? <span className="rounded-full border border-brand-500/40 bg-brand-500/10 px-2.5 py-1 text-xs font-semibold text-brand-300">CCNA Mock</span> : <span className="text-xs text-slate-400">Practice</span>}</td>
-            <td className="px-3 py-3">{attempt.totalQuestions}</td>
+            <td className="px-3 py-3">{attempt.totalQuestions}{(attempt.labCount ?? 0) > 0 && <span className="ml-1.5 text-xs text-slate-500">incl. {attempt.labCount} labs</span>}</td>
             <td className="px-3 py-3">{attempt.correctAnswers ?? '—'}</td>
             <td className="px-3 py-3">{attempt.missedAnswers ?? '—'}</td>
             <td className="px-3 py-3">{formatPercentage(attempt.percentage)}</td>

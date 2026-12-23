@@ -10,6 +10,7 @@ import { useAsync } from '../hooks/useAsync';
 const actions = [
   { to: '/exam/setup', icon: '▶', title: 'Start Exam', description: 'Choose Jeremy days, question count, and randomization.' },
   { to: '/mock', icon: '⏱', title: 'CCNA Mock Exam', description: 'Timed, blueprint-weighted exam across all six CCNA domains.' },
+  { to: '/labs', icon: '>_', title: 'Labs', description: 'Configure simulated routers and switches, graded task by task.' },
   { to: '/import', icon: '↑', title: 'Import Questions', description: 'Import a course CSV or a converted exam ZIP with images.' },
   { to: '/questions', icon: '☷', title: 'View All Questions', description: 'Browse questions by course day and topic.' },
   { to: '/statistics', icon: '↗', title: 'View Details', description: 'Track score history, accuracy, and exam volume.' },
@@ -29,7 +30,7 @@ export function DashboardPage() {
 
       {activeMock && <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4"><div><p className="font-bold text-amber-200">CCNA mock exam in progress</p><p className="mt-1 text-sm text-amber-100/60">Question {activeMock.currentPosition} of {activeMock.totalQuestions}. The timer keeps running on the server.</p></div><Link to={`/mock/${activeMock.id}`} className="rounded-lg border border-amber-400/40 bg-amber-400/15 px-4 py-2 text-sm font-bold text-amber-100 hover:bg-amber-400/20">Resume Mock →</Link></section>}
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">{actions.map((action) => (
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{actions.map((action) => (
         <Link key={action.to} to={action.to} className="group"><Card className="h-full p-5 transition duration-200 group-hover:-translate-y-0.5 group-hover:border-brand-500/60"><div className="grid h-11 w-11 place-items-center rounded-xl border border-brand-500/20 bg-brand-500/10 text-lg font-black text-brand-400">{action.icon}</div><h2 className="mt-4 font-bold text-white">{action.title}</h2><p className="mt-1 text-sm leading-6 text-slate-500">{action.description}</p></Card></Link>
       ))}</section>
 

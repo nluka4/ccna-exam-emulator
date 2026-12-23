@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1, "id": "example-vlan-trunk", "version": 1,
+  "title": "Example: one VLAN over a trunk", "domain": "NETWORK_ACCESS", "tags": ["VLAN", "Trunk", "Example"],
+  "estimatedMinutes": 5, "reviewed": true,
+  "intro": ["An original example that ships with the project. Two switches connect two workstations."],
+  "tasks": [
+    { "id": "1", "text": "Create VLAN 30 named Research on Left and assign FastEthernet 0/5 to it as an access port." },
+    { "id": "2", "text": "Make FastEthernet 0/1 of Left an 802.1Q trunk so that Alice can reach Bob." }
+  ],
+  "closing": ["Right is already configured and is read-only.", "Save the configuration of Left."],
+  "topology": { "nodes": [ { "id": "Left", "x": 250, "y": 140 }, { "id": "Right", "x": 550, "y": 140 }, { "id": "Alice", "x": 250, "y": 330 }, { "id": "Bob", "x": 550, "y": 330 } ], "labels": "all" },
+  "network": {
+    "devices": [
+      { "id": "Left", "kind": "switch", "access": "full", "ports": ["FastEthernet0/1-8"], "config": [] },
+      { "id": "Right", "kind": "switch", "access": "readonly", "ports": ["FastEthernet0/1-8"], "config": ["vlan 30", "name Research", "interface FastEthernet0/5", "switchport mode access", "switchport access vlan 30", "interface FastEthernet0/1", "switchport mode trunk"] },
+      { "id": "Alice", "kind": "host", "access": "full", "host": { "address": "10.30.0.1", "mask": "255.255.255.0" } },
+      { "id": "Bob", "kind": "host", "access": "full", "host": { "address": "10.30.0.2", "mask": "255.255.255.0" } }
+    ],
+    "links": [["Left:Fa0/1", "Right:Fa0/1"], ["Left:Fa0/5", "Alice:Ethernet0"], ["Right:Fa0/5", "Bob:Ethernet0"]]
+  },
+  "objectives": [
+    { "id": "vlan", "task": "1", "title": "VLAN 30 is named Research", "weight": 20, "hint": "Names are case-sensitive.", "checks": [{ "kind": "config", "device": "Left", "path": ["vlans", "30", "name"], "equals": "Research" }] },
+    { "id": "access", "task": "1", "title": "Fa0/5 is an access port in VLAN 30", "weight": 30, "checks": [{ "kind": "config", "device": "Left", "path": ["interfaces", "FastEthernet0/5", "mode"], "equals": "access" }, { "kind": "config", "device": "Left", "path": ["interfaces", "FastEthernet0/5", "accessVlan"], "equals": 30 }] },
+    { "id": "trunk", "task": "2", "title": "Fa0/1 is an 802.1Q trunk", "weight": 30, "checks": [{ "kind": "trunk", "device": "Left", "port": "FastEthernet0/1", "encapsulation": "dot1q" }, { "kind": "config", "device": "Left", "path": ["interfaces", "FastEthernet0/1", "mode"], "equals": "trunk" }] },
+    { "id": "reachability", "task": "2", "title": "Alice reaches Bob", "weight": 10, "checks": [{ "kind": "ping", "from": "Alice", "to": "10.30.0.2" }] },
+    { "id": "saved", "task": "save", "title": "The configuration of Left is saved", "weight": 10, "guard": true, "checks": [{ "kind": "saved", "device": "Left" }] }
+  ],
+  "solution": [{ "device": "Left", "commands": ["enable", "configure terminal", "vlan 30", "name Research", "interface FastEthernet0/5", "switchport mode access", "switchport access vlan 30", "interface FastEthernet0/1", "switchport mode trunk", "end", "write memory"] }],
+  "verification": ["show vlan brief", "show interfaces trunk", "Alice: ping 10.30.0.2"],
+  "provenance": { "source": "Written for this project", "facts": [], "assumptions": [] }
+}
