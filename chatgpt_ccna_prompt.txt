@@ -1,0 +1,59 @@
+You are converting a CCNA practice-exam PDF into (1) a CSV file and (2) one PNG picture per question. Use Python (PyMuPDF / fitz) in your code environment. Do NOT retype the questions from memory or summarize them. Work only from the attached PDF.
+
+=== WHAT THE PDF LOOKS LIKE (read this first) ===
+- Every page is a SCREENSHOT of a Boson exam simulator, with an OCR text layer added on top. The text layer is useful for finding things, but it contains OCR errors and is MISSING the text inside the colored drag-and-drop boxes.
+- Each question starts with a bold marker "N/74" (for example "18/74", "58/74"), printed on the left above the question. Find these markers with page.search_for() / page.get_text("blocks"). OCR sometimes misreads them (for example "4!74"). If a number in the 1..74 sequence is missing, look for it in the image of that page.
+- One question often SPANS TWO OR MORE PAGES, and one page often holds the end of one question and the start of the next.
+- Each question has this structure:
+  [N/74 marker] -> optional exhibit picture (network topology) -> question text -> commands/config -> answer options (A, B, C...) or drag-and-drop boxes
+  -> "Correct" / "Incorrect" -> "Correct Answer(s): X" (or "Answer:" followed by a picture of the solved drag-and-drop) -> "Explanation:" -> "Reference:" -> "Category:"
+- Some items are NetSim LABS (Guidelines / Topology / Tasks tabs) with no answer options.
+
+=== STEP 1: CUT OUT THE PICTURES (most important) ===
+For every question N:
+1. Find where the question starts (the N/74 marker) and where it ends (the (N+1)/74 marker, or the end of the document).
+2. Render the pages at 200 dpi and crop that vertical range. When it covers several pages, STACK the crops vertically into ONE tall image. Cut off the empty margins on the left and right.
+3. Save TWO images per question:
+   - qNN_question.png = from the marker down to just above "Correct"/"Incorrect" (the question, exhibit, commands, options/drag boxes). This is what I use to solve the question.
+   - qNN_answer.png = from "Correct"/"Incorrect" down to the end (correct answer, solved drag-and-drop, explanation).
+   If you cannot find the split point, save the whole range as qNN_question.png and leave answer_image empty.
+4. Use two-digit file names: q01_question.png, q02_question.png, ...
+5. Do not change the pictures in any other way (no filters, no compression artifacts, no resizing below 200 dpi).
+
+=== STEP 2: BUILD THE CSV ===
+UTF-8, comma-separated, EVERY field in double quotes, inner quotes doubled (""). ONE question = ONE row = ONE physical line (no real line breaks inside any field).
+Columns, in this order:
+exam, q_no, type, category, question, code_block, options, correct_answer, explanation, reference, question_image, answer_image
+
+- exam: the exam name taken from the PDF file name (e.g. "Exam B").
+- q_no: N (1-74).
+- type: single_choice | multiple_choice | drag_and_drop | lab | other
+- category: the text after "Category:" (e.g. "Security Fundamentals").
+- question: the question text only, including "(Select the best answer.)" / "(Select 2 choices.)". If there is an exhibit, add at the start "[Exhibit: see image]" plus a short text description of the topology (devices, interface names such as Gi0/0, IP addresses/subnets, links). Example: "[Exhibit: Internet -- Gi0/0 172.16.0.0/24 RouterA Gi0/1 172.16.1.0/24 -- HostA]".
+- code_block: every command / config / show output, with one line per line, separated by the literal two characters \n. Keep indentation as spaces. Example:
+  RouterA(config)#access-list 10 permit 10.1.0.0 0.0.255.255\nRouterA(config)#interface fastethernet 0/1\nRouterA(config-if)#ip access-group 10 out
+- options: "A. text || B. text || C. text ..."
+  For drag_and_drop: "ITEMS: a | b | c || TARGETS: x | y | z". Read the box labels FROM THE PICTURE, because the OCR layer does not contain them.
+  For lab: write the Tasks text here.
+- correct_answer: the letter(s) after "Correct Answer(s):", e.g. "C" or "A, D".
+  For drag_and_drop: read the solved "Answer:" picture and write "target -> item || target -> item ...". Example: "0 -> emergencies || 1 -> alerts || 2 -> critical ...".
+  If no answer is shown: "UNKNOWN". Never guess.
+- explanation: the full text after "Explanation:", with paragraphs separated by \n and bullet points written as "- ".
+- reference: the text after "Reference:", with entries separated by " | ".
+- question_image / answer_image: the PNG file names from step 1.
+
+=== OCR CLEANUP RULES ===
+The OCR layer has these typical errors. Fix them, and when you are unsure, CHECK AGAINST THE PICTURE:
+- "@" or "O" used as the digit zero in IPs, wildcard masks, and interfaces: "10.1.0.@ @.@.255.255" -> "10.1.0.0 0.0.255.255", "fastethernet @/1" -> "fastethernet 0/1".
+- Radio-button circles read as letters: "O A." -> "A.", "O 8B." -> "B.".
+- Other misreads: "Routert" -> "Router1", "MDS" -> "MD5", "4!74" -> "4/74", "?" or "�" used as a bullet -> "- ".
+- Remove junk: page counters, "Reset" buttons, the trailing ⧉ link icons, browser UI text, and stray fragments such as "a = Sa" or "oe ss".
+- Keep every word and number of the real content. Do not shorten the explanations.
+
+=== WORKFLOW ===
+1. First run the marker detection and show me a table: q_no -> start page -> end page. Make sure all 74 are found before you continue.
+2. Then process the questions in batches of 15 (1-15, 16-30, ...). After each batch, show me 2 sample rows and 1 sample image so I can check them, then continue on its own until question 74 is done.
+3. At the end, give me ONE ZIP file to download, containing:
+   - exam_X.csv
+   - images/ with all the q.._question.png and q.._answer.png files
+4. Final check before the ZIP: the CSV has exactly 74 rows; every row has a question_image that exists in the ZIP; no row contains a real line break; list any q_no where something was UNKNOWN or uncertain.
