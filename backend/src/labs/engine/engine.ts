@@ -212,7 +212,7 @@ function wrongModeHint(device: DeviceState, line: string): string | undefined {
   const known = (other: Mode) => match(commandsFor(device, other), tokens).kind === 'ok';
   if (!EXEC_MODES.has(mode)) {
     if (tokens[0]!.toLowerCase() === 'do' || !known('exec')) return undefined;
-    return /^conf/i.test(text) ? 'You are already in configuration mode.' : `This is a privileged EXEC command. Type "do ${text}" here, or leave configuration mode with "end" first.`;
+    return /^conf/i.test(text) ? 'You are already in configuration mode.' : `This is a privileged EXEC command. Type "do ${text}" here, or "end" first.`;
   }
   if (mode === 'user' && known('exec')) return 'This command needs privileged EXEC mode. Type "enable" first.';
   if (tokens[0]!.toLowerCase() === 'do') return 'You are already in EXEC mode. Type the command without "do".';

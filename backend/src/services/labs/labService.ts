@@ -183,7 +183,7 @@ export const labService = {
         const result = execute(state, input.device, line);
         sequence += 1;
         // Exams show exactly what the device would print; practice also explains a wrong mode.
-        const output = result.hint && !attempt ? `${result.output}\nHint: ${result.hint}` : result.output;
+        const output = result.hint && !attempt ? `${result.output}\nHint: ${result.hint.replace(/\. (?=\S)/g, ".\n      ")}` : result.output;
         return { sessionId: id, sequence, requestId: input.requestId, device: input.device, prompt, input: secret ? '' : line.replace(/[\u0000-\u001f\u007f]/g, (character) => (character === '\u001a' ? '^Z' : '')).slice(0, 500), output: output.slice(0, 60_000), accepted: result.accepted, clear: result.clear ?? false };
       });
       await tx.labCommand.createMany({ data: rows });
