@@ -7,10 +7,10 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand-500 text-ink-950 hover:bg-brand-400 border border-brand-400/60',
+  primary: 'bg-brand-500 text-onbrand hover:bg-brand-400 border border-brand-400/60',
   secondary: 'bg-ink-700 text-slate-100 hover:bg-ink-600 border border-ink-500',
   ghost: 'bg-transparent text-slate-200 hover:bg-ink-700 border border-ink-600',
-  danger: 'bg-red-600 text-white hover:bg-red-500 border border-red-500',
+  danger: 'bg-red-600 text-[#fff] hover:bg-red-500 border border-red-500',
 };
 
 export function Button({ variant = 'primary', className = '', children, ...props }: Props) {

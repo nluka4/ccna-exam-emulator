@@ -160,10 +160,10 @@ export function MockExamPage() {
   }
   return (
     <div className="mx-auto max-w-5xl space-y-5">
-      <div className="sticky top-[61px] z-20 -mx-4 flex flex-wrap items-center justify-between gap-4 border-b border-ink-700 bg-ink-950/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
-        <div><p className="text-xs font-bold uppercase tracking-wider text-brand-400">CCNA Mock Exam</p><p className="mt-0.5 text-sm font-semibold text-white">Question {current.position} of {state.totalQuestions}</p></div>
+      <div className="sticky top-[var(--nav)] z-20 -mx-4 flex flex-wrap items-center justify-between gap-4 border-b border-ink-700 bg-ink-950/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-2xl sm:border">
+        <div><p className="text-sm text-slate-500">CCNA Mock Exam</p><p className="mt-0.5 text-sm font-semibold text-fg">Question {current.position} of {state.totalQuestions}</p></div>
         <div className="hidden flex-1 px-4 sm:block"><div className="h-2 overflow-hidden rounded-full bg-ink-700"><div className="h-full bg-brand-500" style={{ width: `${((current.position - 1) / state.totalQuestions) * 100}%` }} /></div></div>
-        <div className={`rounded-lg border px-3 py-1.5 font-mono text-lg font-bold tabular-nums ${lowTime ? 'border-red-500/60 bg-red-500/10 text-red-200' : 'border-ink-600 text-white'}`} aria-live="polite" title="Time remaining (server clock)">{formatCountdown(remaining)}</div>
+        <div className={`rounded-lg border px-3 py-1.5 font-mono text-lg font-semibold tabular-nums ${lowTime ? 'border-red-500/60 bg-red-500/10 text-red-200' : 'border-ink-600 text-fg'}`} aria-live="polite" title="Time remaining (server clock)">{formatCountdown(remaining)}</div>
         <Button variant="ghost" onClick={() => setConfirm('submit')} disabled={busy}>Submit exam</Button>
       </div>
 

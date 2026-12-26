@@ -79,7 +79,7 @@ export function Terminal({ device, lab, active, focusToken, onLeave }: { device:
   return (
     <div
       ref={screen} role="tabpanel" id={`console-${device.id}`} aria-labelledby={`console-tab-${device.id}`}
-      className={`absolute inset-0 overflow-auto bg-[#05080e] px-3 py-2 font-mono text-[13px] leading-[1.45] text-slate-200 ${active ? '' : 'invisible'}`}
+      className={`always-dark absolute inset-0 overflow-auto bg-console px-3 py-2 font-mono text-[13px] leading-[1.45] text-slate-200 ${active ? '' : 'invisible'}`}
       onScroll={(event) => { const box = event.currentTarget; pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 24; }}
       onMouseUp={() => { if (!window.getSelection()?.toString()) input.current?.focus({ preventScroll: true }); }}
     >

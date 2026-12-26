@@ -7,7 +7,7 @@ import { CodeBlock, RichText } from './CodeBlock';
  * The OCR text version can contain reading errors, so it stays behind a toggle. Questions
  * without a picture show their text directly.
  */
-export function QuestionPicture({ src, questionText, codeBlock, textClassName = 'text-lg font-semibold leading-8 text-white' }: {
+export function QuestionPicture({ src, questionText, codeBlock, textClassName = 'text-lg font-semibold leading-8 text-fg' }: {
   src: string | null;
   questionText: string;
   codeBlock?: string | null;

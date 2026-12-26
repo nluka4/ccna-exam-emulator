@@ -21,7 +21,7 @@ export function ExamQuestionView({ question, onToggleOption, onDragDropChange, d
   return (
     <div>
       <QuestionPicture src={picture} questionText={question.questionText} codeBlock={question.codeBlock} />
-      {multi && <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-amber-300">Select all answers that apply</p>}
+      {multi && <p className="mt-3 text-sm font-medium text-amber-300">Select all answers that apply</p>}
       {exhibit && !picture && <figure className="mt-4"><img src={exhibit} alt="Exhibit for this question" className="max-h-[32rem] w-auto max-w-full rounded-xl border border-ink-600 bg-white" /><figcaption className="mt-1 text-xs text-slate-500">Exhibit</figcaption></figure>}
       <div className="mt-5">
         {question.questionType === 'DRAG_AND_DROP' && question.dragDrop

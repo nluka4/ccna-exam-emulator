@@ -7,9 +7,9 @@ export function ExamSummary({ attempt }: { attempt: ExamAttempt & { autoSubmitte
   const labs = (attempt.labCount ?? 0) > 0;
   return (
     <Card className="overflow-hidden p-7 text-center">
-      <div className="text-xs font-bold uppercase tracking-[0.25em] text-slate-500">{mock ? 'CCNA Mock Exam · practice score' : 'Practice exam'}</div>
-      <div className={`mt-2 text-sm font-bold uppercase tracking-[0.25em] ${attempt.passed ? 'text-brand-400' : 'text-red-400'}`}>{attempt.passed ? 'Passed' : 'Failed'}</div>
-      <div className="mt-2 text-4xl font-black text-white sm:text-5xl">{attempt.score ?? 0} <span className="text-xl font-semibold text-slate-500">/ 1000</span></div>
+      <div className="text-xs font-semibold uppercase tracking-[0.25em] text-slate-500">{mock ? 'CCNA Mock Exam · practice score' : 'Practice exam'}</div>
+      <div className={`mt-2 text-sm font-semibold uppercase tracking-[0.25em] ${attempt.passed ? 'text-ok-400' : 'text-red-400'}`}>{attempt.passed ? 'Passed' : 'Failed'}</div>
+      <div className="mt-2 text-4xl font-medium tracking-display text-fg sm:text-5xl">{attempt.score ?? 0} <span className="text-xl font-semibold text-slate-500">/ 1000</span></div>
       <p className="mt-2 text-sm text-slate-500">Practice scaled score (percentage × 10), not Cisco's proprietary scoring algorithm.</p>
       {attempt.autoSubmitted && <p className="mt-2 text-sm font-semibold text-amber-300">Time ran out. The exam was submitted automatically at the deadline.</p>}
       <div className="mx-auto mt-7 grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-4">
@@ -23,5 +23,5 @@ export function ExamSummary({ attempt }: { attempt: ExamAttempt & { autoSubmitte
 }
 
 function SummaryStat({ label, value }: { label: string; value: string | number }) {
-  return <div className="rounded-xl border border-ink-600 bg-ink-900/50 p-4"><div className="text-xl font-bold text-white">{value}</div><div className="mt-1 text-xs text-slate-500">{label}</div></div>;
+  return <div className="rounded-xl border border-ink-600 bg-ink-900/50 p-4"><div className="text-xl font-semibold text-fg">{value}</div><div className="mt-1 text-xs text-slate-500">{label}</div></div>;
 }

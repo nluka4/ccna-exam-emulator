@@ -22,7 +22,7 @@ export function WrongAnswerCard({ question }: { question: ExamReviewQuestion }) 
   const picture = assetUrl(question.pictureUrl);
   const context = question.dayNumber ? `Day ${question.dayNumber} — ${question.topicName}` : question.domainLabel ?? '';
   return (
-    <div className={`rounded-2xl border p-5 ${question.isCorrect ? 'border-brand-800/50 bg-brand-950/10' : 'border-red-900/70 bg-red-950/20'}`}>
+    <div className={`rounded-2xl border p-5 ${question.isCorrect ? 'border-ok-800/60 bg-ok-950/20' : 'border-red-900/70 bg-red-950/20'}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>Question {question.position}{unanswered && <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-300">Unanswered</span>}</span><span>{context}{question.source?.exam && ` · ${question.source.exam} Q${question.source.questionNumber ?? '?'}`}</span></div>
       <div className="mt-3"><QuestionPicture src={picture} questionText={question.questionText} codeBlock={question.codeBlock} textClassName="leading-7 text-slate-100" /></div>
       {exhibit && !picture && <img src={exhibit} alt="Exhibit" className="mt-3 max-h-80 w-auto max-w-full rounded-xl border border-ink-600 bg-white" />}
@@ -33,10 +33,10 @@ export function WrongAnswerCard({ question }: { question: ExamReviewQuestion }) 
           <div className="mt-4 space-y-2">{question.options.map((option) => {
             const isCorrect = question.correctOptionLabels.includes(option.label);
             const isSelected = selected.includes(option.label);
-            const classes = isCorrect ? 'border-brand-500/50 bg-brand-500/10 text-brand-200' : isSelected ? 'border-red-500/50 bg-red-500/10 text-red-200' : 'border-ink-700 text-slate-400';
+            const classes = isCorrect ? 'border-ok-500/50 bg-ok-500/10 text-ok-200' : isSelected ? 'border-red-500/50 bg-red-500/10 text-red-200' : 'border-ink-700 text-slate-400';
             return <div key={option.label} className={`rounded-lg border px-3 py-2 text-sm ${classes}`}><strong className="mr-2">{option.label}.</strong><span className="whitespace-pre-line">{option.text}</span>{isCorrect && <span className="ml-2 text-xs font-semibold">✓ Correct answer</span>}{isSelected && !isCorrect && <span className="ml-2 text-xs font-semibold">✗ Your answer</span>}</div>;
           })}</div>
-          <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2"><div><span className="text-slate-500">Your answer: </span><span className={question.isCorrect ? 'text-brand-300' : 'text-red-300'}>{selected.length ? selected.join(', ') : 'No answer'}</span></div><div><span className="text-slate-500">Correct answer: </span><span className="text-brand-300">{question.correctOptionLabels.join(', ')}</span></div></div>
+          <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2"><div><span className="text-slate-500">Your answer: </span><span className={question.isCorrect ? 'text-ok-300' : 'text-red-300'}>{selected.length ? selected.join(', ') : 'No answer'}</span></div><div><span className="text-slate-500">Correct answer: </span><span className="text-ok-300">{question.correctOptionLabels.join(', ')}</span></div></div>
         </>}
 
       {question.explanation && <div className="mt-4 rounded-xl bg-ink-900/60 p-4 text-sm leading-6 text-slate-300"><strong>Explanation:</strong> <RichText text={question.explanation} className="inline" /></div>}
@@ -64,9 +64,9 @@ function LabResultCard({ question }: { question: ExamReviewQuestion }) {
     catch (err) { setError(err instanceof ApiRequestError ? err.message : 'The lab review could not be loaded'); }
   }
   return (
-    <div className={`rounded-2xl border p-5 ${question.isCorrect ? 'border-brand-800/50 bg-brand-950/10' : (question.earned ?? 0) > 0 ? 'border-amber-700/50 bg-amber-950/10' : 'border-red-900/70 bg-red-950/20'}`}>
+    <div className={`rounded-2xl border p-5 ${question.isCorrect ? 'border-ok-800/60 bg-ok-950/20' : (question.earned ?? 0) > 0 ? 'border-amber-700/50 bg-amber-950/10' : 'border-red-900/70 bg-red-950/20'}`}>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>Question {question.position} · Lab{!question.answered && <span className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-300">Not attempted</span>}</span><span>{question.domainLabel}{question.source?.exam && ` · ${question.source.exam} Q${question.source.questionNumber ?? '?'}`}</span></div>
-      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3"><h3 className="font-bold text-white">{lab?.title ?? 'Lab'}</h3><span className="text-sm text-slate-300"><strong className="text-white">{percent(question.earned ?? 0)}</strong> of 1 point{lab && ` · ${formatDuration(lab.timeSeconds)}`}</span></div>
+      <div className="mt-3 flex flex-wrap items-baseline justify-between gap-3"><h3 className="font-semibold text-fg">{lab?.title ?? 'Lab'}</h3><span className="text-sm text-slate-300"><strong className="text-fg">{percent(question.earned ?? 0)}</strong> of 1 point{lab && ` · ${formatDuration(lab.timeSeconds)}`}</span></div>
       {missed.length > 0 && <div className="mt-3 text-sm"><p className="text-slate-500">Missed requirements</p><ul className="mt-1 list-disc space-y-0.5 pl-5 text-slate-300">{missed.map((objective) => <li key={objective.title}>{objective.title}</li>)}</ul></div>}
       {lab?.withheld ? <p className="mt-3 text-sm text-slate-500">The lab review opens again when the running mock exam ends.</p> : <button type="button" onClick={() => void toggle()} aria-expanded={open} className="mt-4 text-sm font-semibold text-brand-400 hover:text-brand-300">{open ? 'Hide the lab review' : 'Show the lab review and solution'}</button>}
       {open && error && <p className="mt-3 text-sm text-red-300">{error}</p>}

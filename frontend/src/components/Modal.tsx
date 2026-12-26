@@ -17,7 +17,7 @@ export function Modal({ open, title, children, footer, onClose }: {
         className="w-full max-w-md rounded-2xl border border-ink-500 bg-ink-850 shadow-panel"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="border-b border-ink-600 px-5 py-4"><h2 id="dialog-title" className="font-semibold text-white">{title}</h2></div>
+        <div className="border-b border-ink-600 px-5 py-4"><h2 id="dialog-title" className="font-semibold text-fg">{title}</h2></div>
         <div className="px-5 py-5 text-sm leading-6 text-slate-300">{children}</div>
         {footer && <div className="flex justify-end gap-3 border-t border-ink-600 px-5 py-4">{footer}</div>}
       </div>

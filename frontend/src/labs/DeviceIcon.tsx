@@ -2,8 +2,8 @@ import { DeviceKind } from './types';
 
 /** Original line icons, drawn around (0, 0) in a 56 x 40 box. */
 export function DeviceIcon({ kind, muted = false }: { kind: DeviceKind; muted?: boolean }) {
-  const stroke = muted ? '#64748b' : '#7dd3fc';
-  const fill = muted ? '#1b2433' : '#12324a';
+  const stroke = muted ? 'rgb(var(--slate-600))' : 'rgb(var(--brand-400))';
+  const fill = muted ? 'rgb(var(--ink-700))' : 'rgb(var(--brand-950))';
   const line = { stroke, strokeWidth: 1.6, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   if (kind === 'router') return (
     <g {...line} fill={fill}>
@@ -31,7 +31,7 @@ export function DeviceIcon({ kind, muted = false }: { kind: DeviceKind; muted?: 
   return (
     <g {...line} fill={fill}>
       <rect x="-19" y="-18" width="38" height="25" rx="3" />
-      <rect x="-14" y="-13" width="28" height="15" rx="1" fill="#0b111d" />
+      <rect x="-14" y="-13" width="28" height="15" rx="1" fill="rgb(var(--ink-900))" />
       <path d="M-6 7h12l2 7h-16zM-13 17h26" />
     </g>
   );
