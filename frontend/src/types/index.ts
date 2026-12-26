@@ -248,6 +248,7 @@ export interface StatisticsOverview {
 
 export interface HistoryPoint {
   id: string;
+  mode: ExamMode;
   date: string | null;
   totalQuestions: number;
   correctAnswers: number;
