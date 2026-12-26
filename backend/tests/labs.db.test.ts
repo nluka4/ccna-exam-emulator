@@ -58,6 +58,12 @@ describe.skipIf(!hasTestDatabase)('interactive labs (database)', () => {
     expect(refused.body.error.code).toBe('LAB_NOT_READY');
   });
 
+  it('explains a wrong-mode command in practice', async () => {
+    const session = await start();
+    const reply = await run(session, 0, 'Left', ['en', 'conf t', 'show vlan brief']);
+    expect(reply.body.data.entries[2].output).toMatch(/Invalid input[\s\S]*Hint: .*"do show vlan brief"/);
+  });
+
   it('runs a practice lab end to end and never sends the rubric or solution before submission', async () => {
     const session = await start();
     const text = JSON.stringify(session);
