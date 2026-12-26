@@ -10,8 +10,8 @@ export function TopicSelector({ topics, selected, onToggle, onSelectAll, onClear
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h2 className="font-semibold text-white">Topics</h2><p className="text-xs text-slate-500">{selected.size} of {topics.length} selected</p></div>
-        <div className="flex gap-3 text-sm"><button type="button" onClick={onSelectAll} className="text-brand-400 hover:text-brand-300">Select All</button><button type="button" onClick={onClearAll} className="text-slate-400 hover:text-white">Clear All</button></div>
+        <div><h2 className="font-semibold text-fg">Topics</h2><p className="text-xs text-slate-500">{selected.size} of {topics.length} selected</p></div>
+        <div className="flex gap-3 text-sm"><button type="button" onClick={onSelectAll} className="text-brand-400 hover:text-brand-300">Select All</button><button type="button" onClick={onClearAll} className="text-slate-400 hover:text-fg">Clear All</button></div>
       </div>
       <div className="max-h-[420px] overflow-y-auto rounded-xl border border-ink-600 bg-ink-900/30">
         {topics.map((topic) => (

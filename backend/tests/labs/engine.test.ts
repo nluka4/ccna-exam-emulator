@@ -69,6 +69,37 @@ describe('IOS-style command line', () => {
     expect(last(lab, 'S1', 'do show run | section vlan 10').output).toBe('vlan 10\n name MixedCase');
   });
 
+  it('explains commands typed in the wrong mode without running them', () => {
+    const lab = state();
+    expect(last(lab, 'S1', 'show running-config').hint).toContain('"enable"');
+    expect(last(lab, 'S1', 'en', 'vlan 10').hint).toContain('configure terminal');
+    expect(last(lab, 'S1', 'do show vlan').hint).toContain('without "do"');
+    const config = last(lab, 'S1', 'conf t', 'interface fa0/3', 'show vlan brief');
+    expect(config).toMatchObject({ accepted: false, prompt: 'S1(config-if)#' });
+    expect(config.output.split('\n')[0]!.indexOf('^')).toBe('S1(config-if)#'.length);
+    expect(config.hint).toContain('"do show vlan brief"');
+    expect(last(lab, 'S1', 'banana').hint).toBeUndefined();
+    expect(last(lab, 'S1', 'do show vlan').hint).toBeUndefined();
+  });
+
+  it('restarts OSPF from configuration mode with do, so a new router ID takes effect', () => {
+    const config = (host: number) => ['interface Gi0/0', `ip address 10.0.0.${host} 255.255.255.0`, 'no shutdown', 'router ospf 1', 'network 10.0.0.0 0.0.0.255 area 0'];
+    const lab = buildState({ devices: ['S1', 'S2'].map((id, index) => ({ id, kind: 'router' as const, access: 'full' as const, ports: ['GigabitEthernet0/0'], config: config(index + 1) })), links: [['S1:Gi0/0', 'S2:Gi0/0']] });
+    type(lab, 'S1', 'en', 'conf t', 'router ospf 1');
+    expect(last(lab, 'S1', 'clear ip ospf process').hint).toContain('"do clear ip ospf process"');
+    expect(last(lab, 'S1', 'router-id 9.9.9.9').output).toContain('clear ip ospf process');
+    expect(last(lab, 'S1', 'do show ip protocols').output).not.toContain('9.9.9.9');
+    expect(last(lab, 'S1', 'do clear ip ospf process').prompt).toContain('Reset ALL OSPF processes');
+    expect(last(lab, 'S1', 'yes').prompt).toBe('S1(config-router)#');
+    expect(last(lab, 'S1', 'do show ip protocols').output).toContain('9.9.9.9');
+  });
+
+  it('points at the mistake inside a do command', () => {
+    const lab = state();
+    const line = last(lab, 'S1', 'en', 'conf t', 'do show banana').output.split('\n')[0]!;
+    expect(line.indexOf('^')).toBe('S1(config)#do show '.length);
+  });
+
   it('separates running and startup configuration', () => {
     const lab = state();
     type(lab, 'S1', 'en', 'conf t', 'vlan 77', 'end');
@@ -199,7 +230,7 @@ describe('routing', () => {
   it('forms no adjacency across an area mismatch and keeps the router ID until the process restarts', () => {
     const lab = buildState(routers);
     expect(last(lab, 'R1', 'en', 'conf t', 'router ospf 1', 'router-id 9.9.9.9').output).toContain('clear ip ospf process');
-    expect(last(lab, 'R1', 'do show ip ospf').output).toContain('1.1.1.1');
+    expect(last(lab, 'R1', 'do show ip protocols').output).toContain('1.1.1.1');
     type(lab, 'R1', 'network 10.0.12.0 0.0.0.255 area 5');
     expect(last(lab, 'R1', 'do show ip route ospf').output).not.toContain('via');
   });

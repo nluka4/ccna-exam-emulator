@@ -1,18 +1,57 @@
+@import '@fontsource-variable/host-grotesk/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+/* Dark is the base palette. `always-dark` keeps consoles dark inside the light theme. */
+:root, .always-dark {
   color-scheme: dark;
-  background: #070b12;
-  color: #e2e8f0;
+  --fg: 233 237 243;
+  --onbrand: 10 13 20;
+  --ink-950: 10 13 20; --ink-900: 14 18 27; --ink-850: 19 24 36; --ink-800: 23 29 42; --ink-700: 35 41 56; --ink-600: 47 54 69; --ink-500: 71 80 100;
+  --slate-100: 233 237 243; --slate-200: 217 222 231; --slate-300: 188 196 208; --slate-400: 158 167 182; --slate-500: 143 152 168; --slate-600: 125 134 150;
+  --brand-100: 203 232 254; --brand-200: 169 218 253; --brand-300: 143 205 253; --brand-400: 90 185 252; --brand-500: 90 185 252; --brand-600: 63 159 230; --brand-700: 31 95 140; --brand-800: 26 74 108; --brand-950: 14 35 52;
+  --ok-200: 181 236 202; --ok-300: 132 220 168; --ok-400: 132 220 168; --ok-500: 79 191 131; --ok-800: 45 106 73; --ok-950: 16 37 27;
+  --amber-100: 248 230 186; --amber-200: 243 214 143; --amber-300: 237 197 102; --amber-400: 229 181 74; --amber-500: 217 164 55; --amber-600: 169 127 40; --amber-700: 128 96 31; --amber-950: 42 33 16;
+  --red-100: 251 217 208; --red-200: 248 191 177; --red-300: 245 165 147; --red-400: 240 138 116; --red-500: 224 106 82; --red-600: 185 66 46; --red-800: 122 53 39; --red-900: 95 44 34; --red-950: 43 22 19;
+  --shadow-panel: 0 24px 60px rgb(0 0 0 / .32);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --fg: 10 13 20;
+  --onbrand: 255 255 255;
+  --ink-950: 233 237 243; --ink-900: 239 242 247; --ink-850: 250 251 253; --ink-800: 241 244 248; --ink-700: 217 222 231; --ink-600: 200 207 218; --ink-500: 163 173 188;
+  --slate-100: 10 13 20; --slate-200: 29 34 44; --slate-300: 54 60 72; --slate-400: 73 79 91; --slate-500: 86 92 104; --slate-600: 95 102 114;
+  --brand-100: 8 62 108; --brand-200: 10 74 128; --brand-300: 12 90 155; --brand-400: 12 90 155; --brand-500: 18 107 181; --brand-600: 18 107 181; --brand-700: 127 180 224; --brand-800: 169 205 236; --brand-950: 213 231 247;
+  --ok-200: 15 82 49; --ok-300: 20 105 61; --ok-400: 20 105 61; --ok-500: 31 138 82; --ok-800: 163 211 184; --ok-950: 220 239 228;
+  --amber-100: 92 63 5; --amber-200: 107 74 6; --amber-300: 122 85 6; --amber-400: 168 116 8; --amber-500: 185 130 15; --amber-600: 201 154 58; --amber-700: 216 181 107; --amber-950: 246 234 208;
+  --red-100: 122 31 16; --red-200: 138 36 19; --red-300: 156 42 23; --red-400: 176 52 32; --red-500: 197 65 43; --red-600: 185 66 46; --red-800: 220 160 148; --red-900: 230 181 171; --red-950: 249 227 222;
+  --shadow-panel: 0 18px 44px rgb(10 13 20 / .10);
+}
+
+:root {
+  --nav: 56px;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
+@media (min-width: 1024px) { :root { --nav: 72px; } }
 
-html { min-width: 320px; background: #070b12; }
-body { margin: 0; min-width: 320px; min-height: 100vh; background: radial-gradient(circle at 20% -10%, #17334b 0, transparent 35%), #070b12; }
+html { min-width: 320px; background: rgb(var(--ink-950)); }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: rgb(var(--ink-950)); color: rgb(var(--slate-200)); }
 button, input, select { font: inherit; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #46d596; outline-offset: 2px; }
-::selection { background: rgba(32,182,120,.35); }
+h1, h2, h3 { text-wrap: balance; }
+pre, code, .font-mono { font-variant-ligatures: none; }
+:where(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid rgb(var(--brand-400)); outline-offset: 2px; }
+::selection { background: rgb(var(--brand-500) / .32); }
+
+@layer components {
+  .page-title { @apply text-[34px] font-medium leading-[1.08] tracking-display text-fg sm:text-[44px]; }
+  .field { @apply min-h-[40px] rounded-lg border border-ink-600 bg-ink-900 px-3 py-2 text-sm text-slate-200 transition hover:border-ink-500; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

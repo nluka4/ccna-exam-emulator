@@ -71,7 +71,7 @@ export function ImportQuestionsPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6">
       <BackButton to="/" />
-      <div><p className="text-xs font-bold uppercase tracking-wider text-brand-400">Question bank</p><h1 className="mt-1 text-3xl font-black text-white">Import Questions</h1><p className="mt-2 text-sm leading-6 text-slate-500">Import a course CSV, or a converted exam archive (<code className="text-slate-400">ccna_searchable_exams.zip</code>) with its CSVs and question/answer images. Archives are validated and previewed before anything is written.</p></div>
+      <div><p className="text-sm text-slate-500">Question bank</p><h1 className="mt-1 page-title">Import Questions</h1><p className="mt-2 text-sm leading-6 text-slate-500">Import a course CSV, or a converted exam archive (<code className="text-slate-400">ccna_searchable_exams.zip</code>) with its CSVs and question/answer images. Archives are validated and previewed before anything is written.</p></div>
       <Card className="p-6">
         <div onDragOver={(event) => event.preventDefault()} onDrop={onDrop} onClick={() => inputRef.current?.click()} className="cursor-pointer rounded-2xl border-2 border-dashed border-ink-500 bg-ink-900/30 px-6 py-12 text-center transition hover:border-brand-500/70 hover:bg-brand-500/5">
           <input ref={inputRef} type="file" accept=".csv,text/csv,.zip,application/zip" className="hidden" onChange={(event) => { chooseFile(event.target.files?.[0] ?? null); event.target.value = ''; }} />
@@ -100,7 +100,7 @@ export function ImportQuestionsPage() {
 function CsvSummary({ summary }: { summary: ImportSummary }) {
   return (
     <Card className="p-6">
-      <h2 className="text-lg font-bold text-white">Import Summary</h2>
+      <h2 className="text-lg font-semibold text-fg">Import Summary</h2>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4"><Stat label="Total rows" value={summary.totalRows} /><Stat label="Imported" value={summary.importedCount} good /><Stat label="Invalid" value={summary.invalidRows} bad /><Stat label="Batch" value={summary.batchId ? 'Saved' : '—'} /></div>
       {summary.validQuestions.length > 0 && <div className="mt-6"><h3 className="mb-2 text-sm font-semibold text-brand-300">Valid questions ({summary.validQuestions.length})</h3><div className="max-h-56 overflow-y-auto rounded-xl border border-ink-600">{summary.validQuestions.map((item) => <div key={`${item.row}-${item.externalId ?? item.question}`} className="border-b border-ink-700 px-4 py-3 text-sm last:border-b-0"><span className="mr-3 text-slate-500">Row {item.row}</span><span className="text-slate-300">Day {item.dayNumber} — {item.topic}</span><p className="mt-1 truncate text-xs text-slate-500">{item.question}</p></div>)}</div></div>}
       {summary.errors.length > 0 && <div className="mt-6"><h3 className="mb-2 text-sm font-semibold text-red-300">Invalid questions ({summary.errors.length})</h3><div className="max-h-64 overflow-y-auto rounded-xl border border-red-900/60">{summary.errors.map((item, index) => <div key={`${item.row}-${index}`} className="border-b border-red-950 px-4 py-3 text-sm last:border-b-0"><span className="mr-3 text-slate-500">Row {item.row}</span><span className="text-red-300">{item.error}</span></div>)}</div></div>}
@@ -121,7 +121,7 @@ function ArchivePreviewPanel({ preview, busy, onCommit, onDiscard }: { preview: 
 
   return (
     <Card className="p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold text-white">Archive Preview</h2><p className="mt-1 text-sm text-slate-500">{preview.fileName} · nothing has been imported yet</p></div><div className="flex gap-2"><Button variant="ghost" onClick={onDiscard} disabled={busy}>Discard</Button><Button onClick={onCommit} disabled={busy || preview.totals.newRows === 0}>{busy ? 'Importing…' : preview.totals.newRows === 0 ? 'Nothing new to import' : `Import ${preview.totals.newRows} new question(s)`}</Button></div></div>
+      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-fg">Archive Preview</h2><p className="mt-1 text-sm text-slate-500">{preview.fileName} · nothing has been imported yet</p></div><div className="flex gap-2"><Button variant="ghost" onClick={onDiscard} disabled={busy}>Discard</Button><Button onClick={onCommit} disabled={busy || preview.totals.newRows === 0}>{busy ? 'Importing…' : preview.totals.newRows === 0 ? 'Nothing new to import' : `Import ${preview.totals.newRows} new question(s)`}</Button></div></div>
       <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"><Stat label="Source rows" value={preview.totals.rows} /><Stat label="New" value={preview.totals.newRows} good /><Stat label="Already imported" value={preview.totals.duplicates} /><Stat label="Rejected rows" value={preview.totals.errors} bad={preview.totals.errors > 0} /><Stat label="With warnings" value={preview.totals.withWarnings} /><Stat label="Mock-eligible now" value={preview.totals.mockEligible} /></div>
       <p className="mt-3 text-xs text-slate-500">{preview.totals.questionImages} question images · {preview.totals.answerImages} answer images · review.csv {preview.sideFiles.reviewCsv ? 'found' : 'missing'} · page_map.csv {preview.sideFiles.pageMapCsv ? 'found' : 'missing'}. Already-imported questions are skipped so your edits are kept.</p>
 
@@ -144,7 +144,7 @@ function PreviewRow({ row }: { row: ArchivePreviewRow }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-mono text-xs text-slate-300">{row.externalId ?? `${row.sourceFile} row ${row.row}`}</span><span className={`text-xs font-semibold ${status}`}>{row.status === 'ERROR' ? 'Rejected' : row.status === 'DUPLICATE' ? 'Already imported (skipped)' : 'New'}</span>{row.questionType && <span className="text-xs text-slate-500">{QUESTION_TYPE_LABELS[row.questionType]}</span>}{row.status !== 'ERROR' && <span className="text-xs text-slate-500">{domainLabel(row.domain)}</span>}<span className="ml-auto text-xs text-slate-600">{row.sourceFile}:{row.row}</span></div>
       {row.questionPreview && <p className="mt-1 truncate text-xs text-slate-500">{row.questionPreview}</p>}
       {row.errors.map((message) => <p key={message} className="mt-1 text-xs text-red-300">✗ {message}</p>)}
-      {row.warnings.map((message) => <p key={message} className="mt-1 text-xs text-amber-200/80">⚠ {message}</p>)}
+      {row.warnings.map((message) => <p key={message} className="mt-1 text-xs text-amber-200">⚠ {message}</p>)}
       {row.status !== 'ERROR' && row.ineligibleReasons.map((reason) => <p key={reason.code} className="mt-1 text-xs text-slate-500">• Mock: {reason.message}</p>)}
     </div>
   );
@@ -153,7 +153,7 @@ function PreviewRow({ row }: { row: ArchivePreviewRow }) {
 function ArchiveResultPanel({ result }: { result: ArchiveCommitResult }) {
   return (
     <Card className="p-6">
-      <h2 className="text-lg font-bold text-white">Archive Imported</h2>
+      <h2 className="text-lg font-semibold text-fg">Archive Imported</h2>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4"><Stat label="Source rows" value={result.totalRows} /><Stat label="Imported" value={result.importedCount} good /><Stat label="Skipped (already imported)" value={result.skippedDuplicates} /><Stat label="Not imported" value={result.failedCount} bad={result.failedCount > 0} /></div>
       <p className="mt-3 text-xs text-slate-500">{result.assetsStored} image(s) stored, {result.assetsKept} already present. Retrying the same archive is safe.</p>
       {result.failed.length > 0 && <div className="mt-5"><h3 className="mb-2 text-sm font-semibold text-red-300">Rows that could not be imported ({result.failed.length})</h3><div className="max-h-64 overflow-y-auto rounded-xl border border-red-900/60">{result.failed.map((item) => <div key={`${item.sourceFile}-${item.row}`} className="border-b border-red-950 px-4 py-3 text-sm last:border-b-0"><span className="mr-3 font-mono text-xs text-slate-400">{item.externalId ?? `${item.sourceFile} row ${item.row}`}</span><span className="text-red-300">{item.reason}</span></div>)}</div></div>}
@@ -163,5 +163,5 @@ function ArchiveResultPanel({ result }: { result: ArchiveCommitResult }) {
 }
 
 function Stat({ label, value, good, bad }: { label: string; value: string | number; good?: boolean; bad?: boolean }) {
-  return <div className="rounded-xl border border-ink-600 bg-ink-900/50 p-4"><div className={`text-xl font-black ${good ? 'text-brand-400' : bad ? 'text-red-400' : 'text-white'}`}>{value}</div><div className="mt-1 text-xs text-slate-500">{label}</div></div>;
+  return <div className="rounded-xl border border-ink-600 bg-ink-900/50 p-4"><div className={`text-xl font-medium tracking-display ${good ? 'text-brand-400' : bad ? 'text-red-400' : 'text-fg'}`}>{value}</div><div className="mt-1 text-xs text-slate-500">{label}</div></div>;
 }

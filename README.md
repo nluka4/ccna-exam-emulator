@@ -232,6 +232,10 @@ Practice exams draw only scorable choice questions from the selected course days
 - A 120-minute server-side deadline (`MOCK_EXAM_MINUTES`). One question at a time: the answer can change until **Next**, then it is locked. Skipping and submitting ask for confirmation. Refresh resumes at the same question. At the deadline the attempt is finalized automatically (on access and by a background sweep); unanswered questions count as incorrect.
 - Results show the raw score, percentage, practice scaled score, per-domain results, and missed/unanswered questions with explanations, references and answer images. Answer images and keys are only served once the attempt is completed. Mock attempts are labelled in history; all scores are practice scores.
 
+## Appearance
+
+The app has a light and a dark theme. It follows the system until you use the button in the header, and then remembers the choice in the browser. Colours are CSS variables in `frontend/src/index.css`, mapped to class names in `frontend/tailwind.config.js`. Consoles stay dark in both themes.
+
 ## Interactive labs
 
 **Labs** lists hands-on labs with simulated Cisco devices. Pick a lab, open a device from the topology or its console tab, and configure it. The simulator is written in TypeScript and runs in the backend; typed commands never reach a shell, a real device or the network.
@@ -241,6 +245,8 @@ Practice exams draw only scorable choice questions from the selected course days
 - Grading looks at the resulting configuration and at simulated traffic, so different commands with the same effect earn the same points. Each requirement has its own weight; a lab that was never changed earns 0.
 - Practice labs offer hints, **Check work**, reset, an optional clock and a review with the example solution. In a mock exam all of this stays closed until the whole exam ends, and **Next** closes the lab permanently.
 - A lab in a mock counts as one item and earns 0 to 1 point. The number of fully correct items is shown separately from the points.
+
+In practice labs, a command typed in the wrong mode keeps the error a real device prints and adds a hint, for example to use `do` or `end`. Mock exams show only the device output.
 
 ### Loading labs
 
@@ -334,6 +340,8 @@ The default passing threshold is `PASSING_SCORE=825`. This is an application pra
 
 - `GET /api/statistics/overview`
 - `GET /api/statistics/history`
+
+Both accept `?mode=MOCK` or `?mode=PRACTICE`; without it, all completed exams count.
 
 Successful responses use:
 

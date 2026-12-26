@@ -4,7 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Personal CCNA practice exam simulator" />
+    <meta name="theme-color" content="#0a0d14" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>CCNA Exam Simulator</title>
+    <script>
+      // Sets the theme before the first paint, so the page never flashes in the other one.
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem('ccna-theme'); } catch (error) { /* storage can be blocked */ }
+        var light = saved ? saved === 'light' : window.matchMedia('(prefers-color-scheme: light)').matches;
+        document.documentElement.dataset.theme = light ? 'light' : 'dark';
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

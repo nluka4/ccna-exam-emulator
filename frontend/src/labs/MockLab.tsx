@@ -70,8 +70,8 @@ function Running({ session, position, total, otherUnanswered, clock, lowTime, bu
   return (
     <>
       <LabWorkspace mock session={session} lab={lab} header={<>
-        <div className="min-w-0 flex-1"><p className="text-sm font-bold text-white">Question {position} of {total}<span className="ml-3 hidden font-normal text-slate-500 sm:inline">CCNA Mock Exam · Lab</span></p></div>
-        <span className={`rounded-md border px-2.5 py-1 font-mono text-sm font-bold tabular-nums ${lowTime ? 'border-red-500/60 bg-red-500/10 text-red-200' : 'border-ink-600 text-white'}`} title="Time remaining (server clock)">{clock}</span>
+        <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-fg">Question {position} of {total}<span className="ml-3 hidden font-normal text-slate-500 sm:inline">CCNA Mock Exam · Lab</span></p></div>
+        <span className={`rounded-md border px-2.5 py-1 font-mono text-sm font-semibold tabular-nums ${lowTime ? 'border-red-500/60 bg-red-500/10 text-red-200' : 'border-ink-600 text-fg'}`} title="Time remaining (server clock)">{clock}</span>
         <Button variant="ghost" className={small} onClick={() => setConfirm('submit')} disabled={busy || waiting}>Submit exam</Button>
         <Button className={small} onClick={() => setConfirm('next')} disabled={busy || waiting}>{busy || waiting ? 'Saving…' : last ? 'Finish exam' : 'Next →'}</Button>
         {(failure || error) && <p role="alert" className="w-full text-sm text-red-300">{failure ?? error}</p>}

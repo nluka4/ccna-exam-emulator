@@ -20,7 +20,7 @@ export function TopicQuestionsPage() {
     <div className="space-y-6">
       <BackButton to="/questions" />
       <div>
-        <h1 className="text-2xl font-bold text-slate-100">
+        <h1 className="text-2xl font-semibold text-slate-100">
           {topic ? `Day ${topic.dayNumber} — ${topic.name}` : 'Loading…'}
         </h1>
         <p className="text-slate-400 mt-1">All questions in this topic, with answers and explanations.</p>
@@ -54,7 +54,7 @@ export function TopicQuestionsPage() {
                     key={o.id}
                     className={`text-sm px-3 py-1.5 rounded-lg border ${
                       o.isCorrect
-                        ? 'border-brand-500/50 bg-brand-500/10 text-brand-200'
+                        ? 'border-ok-500/50 bg-ok-500/10 text-ok-200'
                         : 'border-ink-600 text-slate-300'
                     }`}
                   >

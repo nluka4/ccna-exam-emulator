@@ -1,25 +1,44 @@
+import { useSearchParams } from 'react-router-dom';
 import { statisticsApi } from '../api/statistics';
 import { useAsync } from '../hooks/useAsync';
-import { BackButton } from '../components/BackButton';
 import { Card } from '../components/Card';
 import { ErrorMessage } from '../components/ErrorMessage';
+import { FilterTabs } from '../components/FilterTabs';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { StatisticsChart } from '../components/StatisticsChart';
+import { EXAM_FILTERS, ExamFilter, examFilterFrom } from '../utils/examFilter';
+
+const SUBJECT: Record<ExamFilter, string> = { ALL: 'all completed exams', MOCK: 'completed CCNA mock exams', PRACTICE: 'completed practice exams' };
 
 export function StatisticsPage() {
-  const overview = useAsync(() => statisticsApi.overview(), []);
-  const history = useAsync(() => statisticsApi.history(), []);
-  if (overview.loading || history.loading) return <LoadingSpinner label="Calculating statistics…" />;
-  if (overview.error || history.error) return <ErrorMessage message={overview.error ?? history.error ?? 'Unable to load statistics'} />;
-  if (!overview.data || !history.data) return null;
-  const metrics = [
-    ['Total exams', overview.data.totalExams],
-    ['Average percentage', `${overview.data.averagePercentage}%`],
-    ['Best score', `${overview.data.bestScore} / 1000`],
-    ['Total questions answered', overview.data.totalQuestionsAnswered],
-    ['Overall accuracy', `${overview.data.overallAccuracy}%`],
+  const [params, setParams] = useSearchParams();
+  const filter = examFilterFrom(params.get('type'));
+  const mode = filter === 'ALL' ? undefined : filter;
+  // One request pair, so the numbers and the charts always describe the same exams.
+  const { data, loading, error, refetch } = useAsync(async () => {
+    const [overview, history] = await Promise.all([statisticsApi.overview(mode), statisticsApi.history(mode)]);
+    return { overview, history };
+  }, [mode]);
+
+  const metrics = data && [
+    ['Exams', data.overview.totalExams],
+    ['Average', `${data.overview.averagePercentage}%`],
+    ['Best score', data.overview.bestScore],
+    ['Questions', data.overview.totalQuestionsAnswered],
+    ['Accuracy', `${data.overview.overallAccuracy}%`],
   ];
   return (
-    <div className="space-y-6"><BackButton to="/" /><div><p className="text-xs font-bold uppercase tracking-wider text-brand-400">Performance</p><h1 className="mt-1 text-3xl font-black text-white">Statistics</h1><p className="mt-2 text-sm text-slate-500">Progress across completed practice exams.</p></div><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{metrics.map(([label, value]) => <Card key={String(label)} className="p-5"><div className="text-2xl font-black text-white">{value}</div><div className="mt-1 text-xs text-slate-500">{label}</div></Card>)}</div><Card className="p-5 sm:p-7"><h2 className="mb-6 text-lg font-bold text-white">Score & Answer History</h2><StatisticsChart history={history.data} /></Card></div>
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-end justify-between gap-5">
+        <div><h1 className="page-title">Statistics</h1><p className="mt-3 text-slate-400">Results from {SUBJECT[filter]}.</p></div>
+        <FilterTabs label="Show statistics for" options={EXAM_FILTERS} value={filter} onChange={(next) => setParams(next === 'ALL' ? {} : { type: next.toLowerCase() }, { replace: true })} />
+      </div>
+      {error && <ErrorMessage message={error} onRetry={refetch} />}
+      {!data && loading && <LoadingSpinner label="Calculating statistics…" />}
+      {data && metrics && !error && <div aria-busy={loading} className={`space-y-6 transition-opacity ${loading ? 'opacity-50' : ''}`}>
+        <Card><dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">{metrics.map(([label, value]) => <div key={label} className="flex flex-col-reverse justify-end border-b border-r border-ink-700 p-5 lg:border-b-0 lg:last:border-r-0"><dd className="mt-1 text-[32px] font-medium leading-tight tracking-display text-fg">{value}</dd><dt className="order-last text-sm text-slate-500">{label}</dt></div>)}</dl></Card>
+        <StatisticsChart history={data.history} />
+      </div>}
+    </div>
   );
 }

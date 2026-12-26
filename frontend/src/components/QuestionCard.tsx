@@ -13,7 +13,7 @@ export function QuestionCard({ question, number, onUpdated }: { question: Questi
   return (
     <div className="rounded-2xl border border-ink-600 bg-ink-850 p-5">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-brand-400">Question {number}</span>
+        <span className="text-sm font-medium text-slate-400">Question {number}</span>
         {question.externalId && <span className="font-mono text-[11px] text-slate-500">{question.externalId}</span>}
         {question.source && <span className="rounded-md border border-ink-600 px-2 py-0.5 text-[11px] text-slate-400">{question.source.exam} · Q{question.source.questionNumber}{question.source.pages ? ` · p.${question.source.pages}` : ''}</span>}
         {question.topic && <span className="rounded-md border border-ink-600 px-2 py-0.5 text-[11px] text-slate-400">Day {question.topic.dayNumber}</span>}
@@ -24,23 +24,23 @@ export function QuestionCard({ question, number, onUpdated }: { question: Questi
       </div>
 
       {question.lockedByActiveAttempt && <p className="mb-3 rounded-lg border border-amber-600/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">This question is part of an exam in progress, so its answer, explanation and images are hidden until that exam ends.</p>}
-      {pendingFlags.length > 0 && <div className="mb-3 rounded-lg border border-amber-600/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"><strong>OCR warnings:</strong><ul className="mt-1 list-disc pl-5">{pendingFlags.map((flag) => <li key={flag.issue}>{flag.issue} <span className="text-amber-200/50">({flag.source})</span></li>)}</ul></div>}
+      {pendingFlags.length > 0 && <div className="mb-3 rounded-lg border border-amber-600/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"><strong>OCR warnings:</strong><ul className="mt-1 list-disc pl-5">{pendingFlags.map((flag) => <li key={flag.issue}>{flag.issue} <span className="text-amber-200">({flag.source})</span></li>)}</ul></div>}
       {question.reviewResolvedAt && question.reviewFlags.length > 0 && <p className="mb-3 text-[11px] text-slate-500">OCR review marked resolved.</p>}
       {!question.mockEligible && question.ineligibleReasons.length > 0 && <ul className="mb-3 space-y-1 text-xs text-slate-400">{question.ineligibleReasons.map((reason) => <li key={reason.code}>• {reason.message}</li>)}</ul>}
 
       <QuestionPicture src={assetUrl(question.images.picture)} questionText={question.questionText || '(no question text)'} codeBlock={question.codeBlock} textClassName="text-base leading-7 text-slate-100" />
 
-      {question.questionType === 'LAB' && question.rawOptions && <div className="mt-4"><h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Tasks</h4><RichText text={question.rawOptions.replace(/\\n/g, '\n')} className="mt-1 text-sm leading-6 text-slate-300" /></div>}
+      {question.questionType === 'LAB' && question.rawOptions && <div className="mt-4"><h4 className="text-sm font-medium text-slate-400">Tasks</h4><RichText text={question.rawOptions.replace(/\\n/g, '\n')} className="mt-1 text-sm leading-6 text-slate-300" /></div>}
 
       {(question.questionType === 'SINGLE_CHOICE' || question.questionType === 'MULTIPLE_CHOICE') && <div className="mt-4 space-y-2">{question.options.map((option) => (
-        <div key={option.id} className={`rounded-lg border px-3 py-2 text-sm ${option.isCorrect ? 'border-brand-500/40 bg-brand-500/10 text-brand-200' : 'border-ink-700 text-slate-400'}`}>
+        <div key={option.id} className={`rounded-lg border px-3 py-2 text-sm ${option.isCorrect ? 'border-ok-500/50 bg-ok-500/10 text-ok-200' : 'border-ink-700 text-slate-400'}`}>
           <strong className="mr-2">{option.label}.</strong><span className="whitespace-pre-line">{option.text}</span>{option.isCorrect && <span className="ml-2 text-xs font-semibold">✓ Correct</span>}
         </div>
       ))}{question.options.length === 0 && <p className="text-sm text-slate-500">No options could be parsed. Raw: <span className="font-mono text-xs">{question.rawOptions}</span></p>}</div>}
 
       {question.questionType === 'DRAG_AND_DROP' && question.dragDrop && <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div><h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">Items</h4><ul className="mt-1 space-y-1">{question.dragDrop.items.map((item) => <li key={item.id} className="rounded-md border border-ink-700 px-2 py-1 text-sm text-slate-300">{item.text}</li>)}</ul></div>
-        <div><h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">{question.dragDrop.mode === 'CATEGORY' ? 'Categories' : 'Targets'}</h4><ul className="mt-1 space-y-1">{question.dragDrop.targets.map((target) => {
+        <div><h4 className="text-sm font-medium text-slate-400">Items</h4><ul className="mt-1 space-y-1">{question.dragDrop.items.map((item) => <li key={item.id} className="rounded-md border border-ink-700 px-2 py-1 text-sm text-slate-300">{item.text}</li>)}</ul></div>
+        <div><h4 className="text-sm font-medium text-slate-400">{question.dragDrop.mode === 'CATEGORY' ? 'Categories' : 'Targets'}</h4><ul className="mt-1 space-y-1">{question.dragDrop.targets.map((target) => {
           const keyed = question.dragDrop?.key.filter((pair) => pair.targetId === target.id).map((pair) => itemText(pair.itemId)) ?? [];
           return <li key={target.id} className="rounded-md border border-ink-700 px-2 py-1 text-sm text-slate-300">{target.text}{keyed.length > 0 && <span className="ml-2 text-brand-300">→ {keyed.join(', ')}</span>}</li>;
         })}</ul></div>

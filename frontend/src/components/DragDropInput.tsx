@@ -49,7 +49,7 @@ export function DragDropInput({ definition, value, onChange, disabled = false }:
   return (
     <div className="space-y-4">
       <div {...dropProps('palette', null)} className={`rounded-xl border border-dashed p-3 ${hover === 'palette' ? 'border-brand-400 bg-brand-500/5' : 'border-ink-600'}`}>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">{definition.mode === 'CATEGORY' ? 'Items to place (drag back here to remove)' : 'Items (can be used more than once; drag here to clear a target)'}</p>
+        <p className="mb-2 text-sm font-medium text-slate-500">{definition.mode === 'CATEGORY' ? 'Items to place (drag back here to remove)' : 'Items (can be used more than once; drag here to clear a target)'}</p>
         <div className="flex flex-wrap gap-2">{palette.map((item) => chip(item.id, `palette-${item.id}`))}{palette.length === 0 && <span className="text-xs text-slate-500">All items placed.</span>}</div>
       </div>
 
@@ -62,7 +62,7 @@ export function DragDropInput({ definition, value, onChange, disabled = false }:
               {/* A plain box as drop zone: native <select> elements can swallow drop events. */}
               <div {...dropProps(target.id, target.id)} className={`flex min-h-[2.75rem] items-center justify-between gap-2 rounded-lg border border-dashed p-1.5 ${hover === target.id ? 'border-brand-400 bg-brand-500/10' : 'border-ink-500 bg-amber-100/5'}`}>
                 {current
-                  ? <>{chip(current, `${target.id}-${current}`)}<button type="button" disabled={disabled} onClick={() => onChange(assignToTarget(value, target.id, null))} className="px-2 text-xs text-slate-400 hover:text-white" aria-label={`Clear ${target.text}`}>✕</button></>
+                  ? <>{chip(current, `${target.id}-${current}`)}<button type="button" disabled={disabled} onClick={() => onChange(assignToTarget(value, target.id, null))} className="px-2 text-xs text-slate-400 hover:text-fg" aria-label={`Clear ${target.text}`}>✕</button></>
                   : <span className="px-2 text-xs text-slate-500">Drop an item here</span>}
               </div>
               <select aria-label={`Item for ${target.text}`} value={current} disabled={disabled} onChange={(event) => onChange(assignToTarget(value, target.id, event.target.value || null))} className={selectClass}><option value="">Choose…</option>{definition.items.map((item) => <option key={item.id} value={item.id}>{item.text}</option>)}</select>

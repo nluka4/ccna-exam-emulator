@@ -71,6 +71,15 @@ describe.skipIf(!hasTestDatabase)('mock exams with labs (database)', () => {
     expect((await request(app).get('/api/mock-exams/active')).body.data).toBeNull();
   });
 
+  it('shows only the device output for a wrong-mode command in an exam', async () => {
+    const id = (await post('/api/mock-exams', { questionCount: 10, labCount: 1 })).body.data.id;
+    const state = await reachLab(id);
+    const reply = await type(state.current.labSessionId, 0, ['en', 'conf t', 'show vlan brief']);
+    expect(reply.body.data.entries[2].output).toContain('Invalid input');
+    expect(reply.body.data.entries[2].output).not.toContain('Hint');
+    await post(`/api/mock-exams/${id}/submit`);
+  });
+
   it('runs theory and labs in one attempt, locks forward and grades partial work', async () => {
     const id = (await post('/api/mock-exams', { questionCount: 10, labCount: 2 })).body.data.id;
     const state = await reachLab(id);

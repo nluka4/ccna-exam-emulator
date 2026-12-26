@@ -23,7 +23,8 @@ export interface DeviceSpec {
   host?: HostCfg;
 }
 export interface NetworkSpec { devices: DeviceSpec[]; links: Array<[string, string]> }
-export interface ExecResult { output: string; prompt: string; accepted: boolean; clear?: boolean }
+/** `hint` explains a command typed in the wrong mode. It is not IOS output, so callers decide whether to show it. */
+export interface ExecResult { output: string; prompt: string; accepted: boolean; clear?: boolean; hint?: string }
 
 const EXEC_MODES = new Set<Mode>(['user', 'exec']);
 const PROMPTS: Partial<Record<Mode, string>> = { user: '>', exec: '#', config: '(config)#', vlan: '(config-vlan)#', line: '(config-line)#', router: '(config-router)#', dhcp: '(dhcp-config)#' };
@@ -63,10 +64,11 @@ function context(state: LabState, device: DeviceState, loading: boolean): Ctx {
   return { state, device, args: {}, no: false, out: [], loading, net: () => (net ??= computeNet(state)) };
 }
 
-const caret = (device: DeviceState, line: string, tokens: string[], index: number) => {
+/** `offset` is where `line` starts inside the typed text, for example after "do ". */
+const caret = (device: DeviceState, line: string, tokens: string[], index: number, offset = 0) => {
   let position = 0;
   for (let token = 0; token <= index && token < tokens.length; token += 1) { position = line.indexOf(tokens[token]!, position); if (token < index) position += tokens[token]!.length; }
-  return `${' '.repeat(promptOf(device).length + Math.max(0, position))}^\n% Invalid input detected at '^' marker.`;
+  return `${' '.repeat(promptOf(device).length + offset + Math.max(0, position))}^\n% Invalid input detected at '^' marker.`;
 };
 
 function filterOutput(lines: string[], pipe: string): string[] {
@@ -86,7 +88,7 @@ function filterOutput(lines: string[], pipe: string): string[] {
 }
 
 /** Runs one parsed command line in the given mode; returns null when the mode does not know it. */
-function attempt(ctx: Ctx, mode: Mode, line: string): { done: true } | { error: string; index: number } {
+function attempt(ctx: Ctx, mode: Mode, line: string, column = 0): { done: true } | { error: string; index: number } {
   const [body = '', ...pipes] = line.split(/\s\|\s/);
   const tokens = body.trim().split(/\s+/);
   const commands = commandsFor(ctx.device, mode);
@@ -100,7 +102,7 @@ function attempt(ctx: Ctx, mode: Mode, line: string): { done: true } | { error: 
   }
   if (result.kind === 'ambiguous') return { error: `% Ambiguous command:  "${line.trim()}"`, index: 99 };
   if (result.kind === 'incomplete') return { error: '% Incomplete command.', index: 98 };
-  if (result.kind !== 'ok') return { error: caret(ctx.device, line, tokens, result.index + offset), index: result.index + offset };
+  if (result.kind !== 'ok') return { error: caret(ctx.device, line, tokens, result.index + offset, column), index: result.index + offset };
   if (pipes.length > 0 && !/^sh/i.test(tokens[0]!)) return { error: "% Invalid input detected at '^' marker.", index: 0 };
   ctx.args = result.args;
   result.command.run(ctx);
@@ -122,7 +124,7 @@ function runConfig(ctx: Ctx, line: string): void {
     const rest = line.trim().slice(2).trim();
     if (!rest) throw new CliError('% Incomplete command.');
     if (/^conf/i.test(rest)) throw new CliError("% Invalid input detected at '^' marker.");
-    const outcome = attempt(ctx, 'exec', rest);
+    const outcome = attempt(ctx, 'exec', rest, line.length - line.trimStart().length + line.trim().length - rest.length);
     if ('error' in outcome) throw new CliError(outcome.error);
     return;
   }
@@ -202,6 +204,23 @@ function answer(ctx: Ctx, line: string): void {
 
 const fingerprint = (device: DeviceState) => JSON.stringify([device.config, device.runtime.rsaModulus ?? 0]);
 
+/** The command exists, but in another mode: says how to get there. Real IOS only reports invalid input. */
+function wrongModeHint(device: DeviceState, line: string): string | undefined {
+  const { mode } = device.session;
+  const text = line.trim();
+  const tokens = (text.split(/\s\|\s/)[0] ?? '').trim().split(/\s+/);
+  const known = (other: Mode) => match(commandsFor(device, other), tokens).kind === 'ok';
+  if (!EXEC_MODES.has(mode)) {
+    if (tokens[0]!.toLowerCase() === 'do' || !known('exec')) return undefined;
+    return /^conf/i.test(text) ? 'You are already in configuration mode.' : `This is a privileged EXEC command. Type "do ${text}" here, or "end" first.`;
+  }
+  if (mode === 'user' && known('exec')) return 'This command needs privileged EXEC mode. Type "enable" first.';
+  if (tokens[0]!.toLowerCase() === 'do') return 'You are already in EXEC mode. Type the command without "do".';
+  const configurable = known('config') || (tokens[0]!.toLowerCase() === 'no' && match(commandsFor(device, 'config').filter((command) => command.no), tokens.slice(1)).kind === 'ok');
+  if (configurable) return `This is a configuration command. Type "${mode === 'user' ? 'enable" and then "' : ''}configure terminal" first.`;
+  return undefined;
+}
+
 /** Executes one console line. The whole state is restored if a command fails part-way. */
 export function execute(state: LabState, deviceId: string, line: string): ExecResult {
   const device = state.devices[deviceId];
@@ -217,6 +236,8 @@ export function execute(state: LabState, deviceId: string, line: string): ExecRe
   const before = fingerprint(device);
   const backup = structuredClone({ config: device.config, startup: device.startup, runtime: device.runtime });
   let accepted = true;
+  let hint: string | undefined;
+  const asked = Boolean(device.session.pending) || device.session.mode === 'loggedout';
   try {
     if (device.session.pending) answer(ctx, text);
     else if (device.session.mode === 'loggedout') startConsole(ctx);
@@ -230,11 +251,12 @@ export function execute(state: LabState, deviceId: string, line: string): ExecRe
     Object.assign(device, backup);
     ctx.out.push(error.message);
     accepted = false;
+    if (!asked && error.message.includes('Invalid input')) hint = wrongModeHint(device, text);
   }
   if (fingerprint(device) !== before) state.changed = true;
   settleOspf(state);
   device.runtime.log = [...device.runtime.log, ...ctx.out.filter((item) => /^%[A-Z]+-\d-/.test(item))].slice(-40);
-  return { output: ctx.out.join('\n'), prompt: promptOf(device), accepted };
+  return { output: ctx.out.join('\n'), prompt: promptOf(device), accepted, ...(hint ? { hint } : {}) };
 }
 
 /** Text shown for "?" typed at the end of `line`. */
