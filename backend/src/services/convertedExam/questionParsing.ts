@@ -56,6 +56,38 @@ export function repairOcrDigits(value: string): string {
     .replace(/\b(Fa|Gi|Te|Se|Eth|Serial|Ethernet|FastEthernet|GigabitEthernet)e(?=\/\d)/g, '$10');
 }
 
+/**
+ * Repairs words the text layer misreads in ways that have only one possible meaning in a
+ * networking text: l, I and 1 swapped ("Ildp", "vian", "APls", "Fal/1", "Switchl#"), IOS read
+ * as "|OS" or "10S", device names in the wrong case ("RouterC" as "Routerc") and a space lost
+ * after "a", "It" or "Type". Readings that lose information ("Typed" can be Type 0, 5, 8 or 9)
+ * cannot be repaired here and need the page picture.
+ */
+export function repairOcrWords(value: string): string {
+  return value
+    .replace(/\b[I1]{1,2}ldp\b/g, 'lldp')
+    .replace(/\bvian(?=\b|s\b)/g, 'vlan')
+    .replace(/\bIname\b/g, 'lname')
+    .replace(/\bAPl(s?)\b/g, 'API$1')
+    .replace(/\|OS\b|\bI0S\b/g, 'IOS')
+    .replace(/(\bCisco )1[0O]S\b/g, '$1IOS')
+    .replace(/\|Pv(?=[46]\b)/g, 'IPv')
+    .replace(/\bOS!(?= [Ll]ayer| model)/g, 'OSI')
+    .replace(/\b(Router|Switch)[li!](?![A-Za-z])/g, '$11')
+    .replace(/\b(Router|Switch|Host)([a-e])\b/g, (_match, device: string, letter: string) => device + letter.toUpperCase())
+    .replace(/\b(Fa|Gi|Te|Se)l(?=\/\d)/g, '$11')
+    .replace(/\b([Ii])tis\b/g, '$1t is')
+    .replace(/\b([Oo]n|[Ii]n)a\b/g, '$1 a')
+    .replace(/\ba(directly|recursive|fully|floating|manually)\b/g, 'a $1')
+    .replace(/\b([Aa])(T[13])\b/g, '$1 $2')
+    .replace(/\bType([0-9])\b/g, 'Type $1');
+}
+
+/** Every repair that is safe to apply without looking at the page. */
+export function repairOcrText(value: string): string {
+  return repairOcrWords(repairOcrDigits(value));
+}
+
 export function decodeLiteralLineBreaks(value: string): string {
   return value.replace(/\r\n/g, '\n').replace(/\\r\\n|\\n/g, '\n');
 }

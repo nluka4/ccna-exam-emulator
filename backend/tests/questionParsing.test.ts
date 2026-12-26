@@ -6,6 +6,7 @@ import {
   parseChoiceOptions,
   parseDragDrop,
   repairOcrDigits,
+  repairOcrText,
   scoreDragDrop,
   validateChoiceKey,
   validateDragDropResponse,
@@ -164,5 +165,28 @@ describe('text helpers', () => {
     expect(detectsExhibit('You administer the network shown below: LANB Serial 0/0')).toBe(true);
     expect(detectsExhibit('Which protocol uses UDP 123?')).toBe(false);
     expect(detectsExhibit('Which statements above about OSPF areas are true?')).toBe(false);
+  });
+});
+
+describe('repairOcrText', () => {
+  it.each([
+    ['issue the no Ildp transmit command', 'issue the no lldp transmit command'],
+    ['switchport voice vian none, {vian-id | dot1p}', 'switchport voice vlan none, {vlan-id | dot1p}'],
+    ['The value of the Iname key', 'The value of the lname key'],
+    ['REST APls use the API', 'REST APIs use the API'],
+    ['Cisco |OS, Cisco I0S and Cisco 10S 15', 'Cisco IOS, Cisco IOS and Cisco IOS 15'],
+    ['an |Pv6 address', 'an IPv6 address'],
+    ['Switchl#show cdp and Routeri(config)#', 'Switch1#show cdp and Router1(config)#'],
+    ['Switchc, Routerc and Hostc', 'SwitchC, RouterC and HostC'],
+    ['ports Fal/1 and Gil/0/1', 'ports Fa1/1 and Gi1/0/1'],
+    ['Itis a floating route; itis ona switch', 'It is a floating route; it is on a switch'],
+    ['adirectly attached or arecursive route', 'a directly attached or a recursive route'],
+    ['AT1 line and Type7 passwords', 'A T1 line and Type 7 passwords'],
+  ])('repairs %s', (input, expected) => expect(repairOcrText(input)).toBe(expected));
+
+  it('leaves correct and undecidable text alone', () => {
+    const text = 'Routers, Switches and Hosts; Switching; RouterA; types; 10 Serial ports; lldp run; Typed; attached; analysis';
+    expect(repairOcrText(text)).toBe(text);
+    expect(repairOcrText(repairOcrText('Itis Type7'))).toBe('It is Type 7');
   });
 });
