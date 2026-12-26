@@ -20,8 +20,8 @@ export function QuestionPicture({ src, questionText, codeBlock, textClassName = 
   }
   return (
     <div>
-      <a href={src} target="_blank" rel="noreferrer" title="Open the picture full size">
-        <img src={src} alt="Question as printed in the source exam" onError={() => setFailed(true)} className="w-full max-w-4xl rounded-xl border border-ink-600 bg-white" />
+      <a href={src} target="_blank" rel="noreferrer" className="block overflow-x-auto" title="Open the picture full size">
+        <img src={src} alt="Question as printed in the source exam" onError={() => setFailed(true)} className="w-full min-w-[600px] max-w-4xl rounded-xl border border-ink-600 bg-white sm:min-w-0" />
       </a>
       <button type="button" onClick={() => setShowText((value) => !value)} className="mt-2 text-xs font-semibold text-slate-400 hover:text-slate-200">
         {showText ? 'Hide text version' : 'Show text version (copied from the PDF, may contain reading errors)'}

@@ -6,7 +6,7 @@ import { ModeBadge, StatusBadge } from './StatusBadge';
 export function ExamHistoryTable({ attempts }: { attempts: ExamHistoryItem[] }) {
   if (attempts.length === 0) return <p className="py-10 text-center text-slate-500">No completed exams here yet.</p>;
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full min-w-[820px] text-sm">
         <thead><tr className="border-b border-ink-600 text-left text-slate-500">
           {['Date', 'Type', 'Questions', 'Correct', 'Missed', 'Percentage', 'Score', 'Result', ''].map((title) => <th key={title} className="px-3 py-3 font-medium">{title || <span className="sr-only">Details</span>}</th>)}
