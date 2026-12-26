@@ -1,8 +1,10 @@
+import { ExamMode } from '@prisma/client';
 import { statisticsRepository } from '../repositories/statisticsRepository';
 
+/** Without a mode, both mock exams and practice exams count. */
 export const statisticsService = {
-  async getOverview() {
-    const attempts = await statisticsRepository.listCompletedChronological();
+  async getOverview(mode?: ExamMode) {
+    const attempts = await statisticsRepository.listCompletedChronological(mode);
     const totalExams = attempts.length;
     const totalQuestionsAnswered = attempts.reduce((sum, attempt) => sum + attempt.totalQuestions, 0);
     const totalCorrect = attempts.reduce((sum, attempt) => sum + (attempt.earnedPoints ?? attempt.correctAnswers ?? 0), 0);
@@ -23,10 +25,11 @@ export const statisticsService = {
     };
   },
 
-  async getHistorySeries() {
-    const attempts = await statisticsRepository.listCompletedChronological();
+  async getHistorySeries(mode?: ExamMode) {
+    const attempts = await statisticsRepository.listCompletedChronological(mode);
     return attempts.map((attempt) => ({
       id: attempt.id,
+      mode: attempt.mode,
       date: attempt.completedAt,
       totalQuestions: attempt.totalQuestions,
       correctAnswers: attempt.correctAnswers ?? 0,

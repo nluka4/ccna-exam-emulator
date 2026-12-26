@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 export const uuidSchema = z.string().uuid();
 
+export const statisticsQuerySchema = z.object({ mode: z.enum(['PRACTICE', 'MOCK']).optional() });
+
 export const startExamSchema = z.object({
   topicIds: z.array(z.string().uuid()).min(1),
   questionCount: z.union([z.number().int().positive().max(1000), z.literal('ALL')]),
